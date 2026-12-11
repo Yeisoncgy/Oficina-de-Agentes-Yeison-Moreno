@@ -5,7 +5,14 @@ import { fileURLToPath } from 'node:url';
 const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const CLAUDE_HOME = process.env.CLAUDE_HOME ?? path.join(os.homedir(), '.claude');
-export const DB_PATH = path.join(SERVER_DIR, 'data', 'office.db');
+/** OFFICE_DB_PATH apunta a otra base (p.ej. una copia para pruebas manuales); sin ella, la de siempre */
+export const DB_PATH = process.env.OFFICE_DB_PATH
+  ? path.resolve(process.env.OFFICE_DB_PATH)
+  : path.join(SERVER_DIR, 'data', 'office.db');
+/** ~/.claude.json: junto a la carpeta de Claude. Solo se lee (state/claudeJson.ts) */
+export function claudeJsonPathOf(claudeHome: string): string {
+  return path.join(path.dirname(claudeHome), '.claude.json');
+}
 export const HOST = '127.0.0.1';
 // el monto del presupuesto mensual vive en settings (budget_usd); por defecto BUDGET_DEFAULT_USD del contrato
 
@@ -33,6 +40,12 @@ export const IDLE_EXIT_MS = (() => {
   const n = Number(process.env.OFFICE_IDLE_EXIT_MS);
   return Number.isFinite(n) && n > 0 ? n : null;
 })();
+
+/**
+ * Carpeta de la oficina compilada (web/dist). Con ella el servidor sirve tambien la interfaz y no hace falta
+ * el segundo proceso de vite: lo usa el lanzador del Mac (launcher/colmena-mac.sh). Sin la variable, solo la API.
+ */
+export const WEB_DIR = process.env.OFFICE_WEB_DIR ? path.resolve(process.env.OFFICE_WEB_DIR) : null;
 
 export const TIMING = {
   /** subagente terminado sigue visible (status done) para animar la salida */

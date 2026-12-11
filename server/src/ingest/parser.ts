@@ -9,6 +9,7 @@ import { RoleStore } from './roleStore';
 import { promptHead, taskText } from './roles';
 import {
   apiErrorCategory,
+  rateLimitOf,
   cmdClass,
   commandName,
   compactData,
@@ -627,7 +628,14 @@ export class Ingestor {
     const uuid = str(o.uuid);
     // error final de la API que ve el usuario (ya sin reintentos); su mensaje es sintetico
     if (o.isApiErrorMessage === true && uuid) {
-      this.addEvent(ctx, `${uuid}:api_error`, ts, 'api_error', { retryAttempt: null, maxRetries: null, category: str(o.error) });
+      // un rechazo por limite trae su ventana: es una lectura mas para el plan Max (state/planWatch.ts)
+      const limit = rateLimitOf(o);
+      this.addEvent(ctx, `${uuid}:api_error`, ts, 'api_error', {
+        retryAttempt: null,
+        maxRetries: null,
+        category: str(o.error),
+        ...(limit ? { limit } : {}),
+      });
     }
     if (!isRecord(msg)) return;
     const model = str(msg.model);

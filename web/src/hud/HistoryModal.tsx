@@ -7,6 +7,7 @@ import {
   FileText,
   FolderClock,
   Gauge,
+  Hourglass,
   Lightbulb,
   ListChecks,
   PiggyBank,
@@ -25,6 +26,7 @@ import { CompareTab } from './CompareTab';
 import { CostsTab } from './CostsTab';
 import { HabitsTab } from './HabitsTab';
 import { IconButton, PanelState, STROKE } from './primitives';
+import { PlanTab } from './PlanTab';
 import { PricesTab } from './PricesTab';
 import { RankingTab } from './RankingTab';
 import { ReportTab } from './ReportTab';
@@ -129,11 +131,21 @@ export function HistoryModal() {
   return <HistoryDialog leaving={leaving} />;
 }
 
+/**
+ * La pestana 'budget' es "Presupuesto" (tope mensual) o, con plan Max en el snapshot, "Plan": misma llave,
+ * asi los atajos y los botones que abren el presupuesto llevan al plan sin cambiar nada mas.
+ */
+const PLAN_TAB: Omit<HistoryTabDef, 'id'> = { label: 'Plan', Icon: Hourglass };
+
+function tabView(t: HistoryTabDef, plan: boolean): HistoryTabDef {
+  return plan && t.id === 'budget' ? { ...t, ...PLAN_TAB } : t;
+}
+
 /** Una rama por pestana: nada de ternarios encadenados donde la rama final atrapa a las nuevas */
-function TabContent({ tab }: { tab: HistoryTab }) {
+function TabContent({ tab, plan }: { tab: HistoryTab; plan: boolean }) {
   switch (tab) {
     case 'budget':
-      return <BudgetTab />;
+      return plan ? <PlanTab /> : <BudgetTab />;
     case 'costs':
       return <CostsTab />;
     case 'ranking':
@@ -162,6 +174,7 @@ function TabContent({ tab }: { tab: HistoryTab }) {
 function HistoryDialog({ leaving }: { leaving: boolean }) {
   const tab = useOfficeStore((s) => s.historyTab);
   const demo = useOfficeStore((s) => s.demo);
+  const plan = useOfficeStore((s) => s.snapshot?.plan != null);
   const openHistory = useOfficeStore((s) => s.openHistory);
   const close = useOfficeStore((s) => s.closeHistory);
   const dialogRef = useRef<HTMLElement>(null);
@@ -289,7 +302,7 @@ function HistoryDialog({ leaving }: { leaving: boolean }) {
           <div id="history-panel" role="tabpanel" aria-labelledby={`history-group-${group.id}`} className="history-group">
             {nested ? (
               <div role="tablist" aria-label={group.label} className="subtabs" onKeyDown={moveTab}>
-                {group.tabs.map((t) => (
+                {group.tabs.map((def) => tabView(def, plan)).map((t) => (
                   <button
                     key={t.id}
                     ref={(el) => {
@@ -325,7 +338,7 @@ function HistoryDialog({ leaving }: { leaving: boolean }) {
                   text="En modo demo los datos son simulados en el navegador. Con npm run dev corriendo verás aquí el gasto, los hábitos y las reglas."
                 />
               ) : (
-                <TabContent tab={tab} />
+                <TabContent tab={tab} plan={plan} />
               )}
             </div>
           </div>

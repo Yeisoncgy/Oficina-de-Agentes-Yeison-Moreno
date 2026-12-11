@@ -50,6 +50,7 @@ function TourLayer() {
   const demo = useOfficeStore((s) => s.demo);
   const name = useOfficeStore((s) => s.snapshot?.leadName ?? null);
   const rooms = useOfficeStore((s) => s.snapshot?.rooms.length ?? 0);
+  const plan = useOfficeStore((s) => s.snapshot?.plan != null);
   const insets = useOfficeStore((s) => s.hudInsets);
   const closeTour = useOfficeStore((s) => s.closeTour);
   const openNameEdit = useOfficeStore((s) => s.openNameEdit);
@@ -59,8 +60,8 @@ function TourLayer() {
   const [agentId] = useState(() => pickTourAgent(useOfficeStore.getState().snapshot));
   const [prevSelected] = useState(() => useOfficeStore.getState().selectedAgentId);
   const steps = useMemo(
-    () => tourSteps({ name, demo, rooms, agentId, spotlight }),
-    [name, demo, rooms, agentId, spotlight],
+    () => tourSteps({ name, demo, rooms, agentId, spotlight, plan }),
+    [name, demo, rooms, agentId, spotlight, plan],
   );
   const [index, setIndex] = useState(0);
   const last = steps.length - 1;

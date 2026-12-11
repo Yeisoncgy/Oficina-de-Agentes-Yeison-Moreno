@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react';
 import type { ReportResponse } from '@shared/contract';
 import { formatPercent, formatUsd } from '@/lib/format';
 import { describeApiError, useReport } from '@/state/api';
+import { usePlanMode } from '@/state/store';
 import { TokenTypeBars } from './extras/CostsExtras';
 import { PeriodPicker } from './insights/PeriodPicker';
 import { PanelState, SkeletonBlock, STROKE } from './primitives';
@@ -23,6 +24,7 @@ export function changeText(spent: number, prev: number): string {
 
 /** Informe del periodo: lo mas caro, lo que se perdio y lo que se puede ahorrar. Se arma en local, sin modelo. */
 export function ReportTab() {
+  const plan = usePlanMode();
   const [range, setRange] = useState<ReportResponse['range']>('week');
   const [copied, setCopied] = useState(false);
   const query = useReport(range);
@@ -68,11 +70,19 @@ export function ReportTab() {
                 {changeText(data.spentUsd, data.prevSpentUsd)}
               </span>
             </div>
-            <div className={`ui-stat ${data.monthSpentUsd > data.budgetUsd ? 'ui-stat--error' : ''}`}>
-              <span className="ui-stat-label">Mes</span>
-              <span className="ui-stat-value">{formatUsd(data.monthSpentUsd)}</span>
-              <span className="ui-stat-sub">de {formatUsd(data.budgetUsd)}</span>
-            </div>
+            {plan ? (
+              <div className="ui-stat">
+                <span className="ui-stat-label">Mes</span>
+                <span className="ui-stat-value">{formatUsd(data.monthSpentUsd)}</span>
+                <span className="ui-stat-sub">valor equivalente API</span>
+              </div>
+            ) : (
+              <div className={`ui-stat ${data.monthSpentUsd > data.budgetUsd ? 'ui-stat--error' : ''}`}>
+                <span className="ui-stat-label">Mes</span>
+                <span className="ui-stat-value">{formatUsd(data.monthSpentUsd)}</span>
+                <span className="ui-stat-sub">de {formatUsd(data.budgetUsd)}</span>
+              </div>
+            )}
             <div className={`ui-stat ${data.discardedUsd > 0 ? 'ui-stat--warn' : ''}`}>
               <span className="ui-stat-label">Descartado</span>
               <span className="ui-stat-value">{formatUsd(data.discardedUsd)}</span>

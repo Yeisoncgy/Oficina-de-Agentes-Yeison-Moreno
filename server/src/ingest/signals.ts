@@ -30,6 +30,28 @@ export interface ApiErrorData {
   maxRetries: number | null;
   /** assistant: su campo `error` ('rate_limit'...) · system: 'http_<status>' o 'connection' */
   category: string | null;
+  /** rechazo por limite de la suscripcion: que ventana ('five_hour', 'seven_day'...) y cuando se reinicia */
+  limit?: ApiErrorLimit;
+}
+
+export interface ApiErrorLimit {
+  type: string;
+  /** epoch ms */
+  resetsAt: number;
+}
+
+/**
+ * Rechazo por limite de la suscripcion en una linea assistant isApiErrorMessage: Claude Code copia ahi el
+ * estado de la ventana (quotaLimits, o apiErrorParams.rate_limit_info). Solo 'rejected' cuenta: la ventana
+ * llego al 100 % a la hora de la linea. resetsAt viene en segundos.
+ */
+export function rateLimitOf(line: Record<string, unknown>): ApiErrorLimit | null {
+  const params = isRecord(line.apiErrorParams) ? line.apiErrorParams : null;
+  const q = isRecord(line.quotaLimits) ? line.quotaLimits : params && isRecord(params.rate_limit_info) ? params.rate_limit_info : null;
+  if (!q || q.status !== 'rejected' || typeof q.rateLimitType !== 'string' || !q.rateLimitType) return null;
+  const raw = num(q.resetsAt);
+  if (raw === null || raw <= 0) return null;
+  return { type: q.rateLimitType, resetsAt: raw < 1e12 ? raw * 1000 : raw };
 }
 
 export interface InterruptData {

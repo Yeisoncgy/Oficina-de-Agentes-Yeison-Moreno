@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Power, TriangleAlert } from 'lucide-react';
 import { formatDayMonth, formatDuration, formatTimeOfDay, formatTokens } from '@/lib/format';
 import { describeApiError, useIngestHealth, useRules, useSetSystem, useShutdown } from '@/state/api';
+import { usePlanMode } from '@/state/store';
 import { PanelState, SkeletonBlock, STROKE } from './primitives';
 import { Switch } from './RulesTab';
 import './extras/extras.css';
@@ -21,6 +22,7 @@ function megabytes(bytes: number | null): string {
 
 /** Avisos del sistema, servidor en segundo plano, salud de la lectura y apagado */
 export function SystemTab() {
+  const plan = usePlanMode();
   const rules = useRules();
   const health = useIngestHealth();
   const system = useSetSystem();
@@ -52,9 +54,18 @@ export function SystemTab() {
           <div className="x-switch">
             <span className="x-switch-name">Avisos del sistema</span>
             <span className="x-switch-hint">
-              Notificación de escritorio al cruzar el 50, 75, 90 y 100 % del presupuesto, cuando la proyección lo pasa y
-              cuando un proyecto pasa su tope. Sin pestañas abiertas, también las alertas rojas y los agentes que esperan
-              tu respuesta.
+              {plan ? (
+                <>
+                  Notificación de escritorio cuando la sesión de 5 horas o la semana cruzan el 50, 75, 90 y 100 %. Sin
+                  pestañas abiertas, también las alertas rojas y los agentes que esperan tu respuesta.
+                </>
+              ) : (
+                <>
+                  Notificación de escritorio al cruzar el 50, 75, 90 y 100 % del presupuesto, cuando la proyección lo pasa y
+                  cuando un proyecto pasa su tope. Sin pestañas abiertas, también las alertas rojas y los agentes que esperan
+                  tu respuesta.
+                </>
+              )}
             </span>
             <Switch
               checked={notifyDesktop}

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { FSWatcher } from 'chokidar';
-import { TIMING } from './config';
+import { claudeJsonPathOf, TIMING } from './config';
 import type { Db } from './db/connection';
 import { RulesService } from './habits/rules';
 import { HabitsService } from './habits/service';
@@ -19,8 +19,10 @@ import { HistoryService, registerHistoryRoutes } from './routes/history';
 import { registerInsightsRoutes } from './routes/insights';
 import { registerNotesRoutes } from './routes/notes';
 import { registerOfficeRoutes, type HealthStatus } from './routes/office';
+import { registerPlanRoutes } from './routes/plan';
 import { registerSettingsRoutes } from './routes/settings';
 import { registerTranscriptRoutes, TranscriptService } from './routes/transcript';
+import { registerWebRoutes } from './routes/web';
 import { BudgetWatch } from './state/budgetWatch';
 import { Extras } from './state/extras';
 import { WorkflowForecaster } from './state/forecast';
@@ -28,6 +30,7 @@ import { NO_NOTIFIER, type Notifier } from './state/notifier';
 import { Watchdog } from './state/watchdog';
 import { SnapshotHub } from './state/hub';
 import { OfficeBuilder } from './state/office';
+import { PlanWatch } from './state/planWatch';
 import { RoomNotes } from './state/roomNotes';
 import { SessionRegistry } from './state/sessions';
 import { Settings } from './state/settings';
@@ -57,6 +60,8 @@ export interface AppContext {
   priceBook: PriceBook;
   /** estado vivo del presupuesto del mes */
   budgetWatch: BudgetWatch;
+  /** plan Max: ventanas de 5 h y semana; en modo 'max' reemplaza al presupuesto del mes */
+  planWatch: PlanWatch;
   extras: Extras;
   watchdog: Watchdog;
   settings: Settings;
@@ -76,6 +81,8 @@ export interface ContextOptions {
   log?: (msg: string) => void;
   /** avisos del sistema operativo; sin el (pruebas) no sale ninguno */
   notifier?: Notifier;
+  /** ~/.claude.json; por defecto junto a claudeHome (config.claudeJsonPathOf) */
+  claudeJsonPath?: string;
 }
 
 export function createContext(opts: ContextOptions): AppContext {
@@ -93,7 +100,15 @@ export function createContext(opts: ContextOptions): AppContext {
   const settings = new Settings(opts.db);
   const history = new HistoryService(opts.db);
   const budgetWatch = new BudgetWatch(history, now);
-  const rules = new RulesService(opts.db, now, () => budgetWatch.caps());
+  const planWatch = new PlanWatch({
+    db: opts.db,
+    settings,
+    claudeJsonPath: opts.claudeJsonPath ?? claudeJsonPathOf(opts.claudeHome),
+    clock: now,
+  });
+  /** con plan Max no hay tope mensual: los topes de reglas y el riesgo del mes no se atan al saldo */
+  const monthly = (): boolean => planWatch.mode() === 'tope';
+  const rules = new RulesService(opts.db, now, () => (monthly() ? budgetWatch.caps() : null));
   rules.setSystemSource(() => settings.system());
   const habits = new HabitsService({
     db: opts.db,
@@ -106,9 +121,16 @@ export function createContext(opts: ContextOptions): AppContext {
   const baselines = new CostBaselines(opts.db, now);
   office.setAlertsProvider(habits);
   office.setForecaster(
-    new WorkflowForecaster({ db: opts.db, clock: now, rules, baselines, available: () => budgetWatch.caps().remainingUsd }),
+    new WorkflowForecaster({
+      db: opts.db,
+      clock: now,
+      rules,
+      baselines,
+      available: () => (monthly() ? budgetWatch.caps().remainingUsd : null),
+    }),
   );
   office.setBudgetSource(() => budgetWatch.status());
+  office.setPlanSource(() => planWatch.status());
   const hub = new SnapshotHub(() => office.build());
   const status: HealthStatus = { backfill: 'pendiente', filesTotal: 0, filesDone: 0 };
   const extras = new Extras({
@@ -122,6 +144,7 @@ export function createContext(opts: ContextOptions): AppContext {
   const watchdog = new Watchdog({
     settings,
     budget: () => budgetWatch.status(),
+    plan: () => planWatch.status(),
     snapshot: () => office.build(),
     clients: () => hub.size,
     notifier: opts.notifier ?? NO_NOTIFIER,
@@ -131,6 +154,7 @@ export function createContext(opts: ContextOptions): AppContext {
   const recompute = (): void => {
     rules.recalibrate();
     budgetWatch.refresh();
+    planWatch.refresh(true);
     habits.refresh();
     watchdog.check();
     hub.broadcastIfChanged();
@@ -145,6 +169,7 @@ export function createContext(opts: ContextOptions): AppContext {
     const withCostState = ingestor.takeCostStateSessions();
     if (withCostState.length > 0 && priceBook.onCostStates(withCostState) > 0) rules.recalibrate();
     budgetWatch.refresh();
+    planWatch.refresh();
     // antes de difundir: build() solo lee el indice de alertas ya calculado
     habits.refresh();
     watchdog.check();
@@ -179,6 +204,7 @@ export function createContext(opts: ContextOptions): AppContext {
     status,
     priceBook,
     budgetWatch,
+    planWatch,
     extras,
     watchdog,
     settings,
@@ -189,8 +215,9 @@ export function createContext(opts: ContextOptions): AppContext {
   };
 }
 
-export function buildApp(ctx: AppContext): FastifyInstance {
+export function buildApp(ctx: AppContext, opts: { webDir?: string | null } = {}): FastifyInstance {
   const app = Fastify({ logger: false });
+  if (opts.webDir) registerWebRoutes(app, opts.webDir);
   registerOfficeRoutes(app, { build: () => ctx.office.build(), hub: ctx.hub, status: ctx.status });
   registerHistoryRoutes(app, ctx.history, ctx.now, ctx.recompute);
   registerTranscriptRoutes(app, ctx.transcripts);
@@ -202,6 +229,7 @@ export function buildApp(ctx: AppContext): FastifyInstance {
     changed: () => ctx.hub.broadcastIfChanged(),
   });
   registerSettingsRoutes(app, { settings: ctx.settings, changed: () => ctx.hub.broadcastIfChanged() });
+  registerPlanRoutes(app, { plan: ctx.planWatch, changed: ctx.recompute });
   // las rutas de reglas recalculan las alertas antes de llamar changed()
   registerHabitsRoutes(app, { habits: ctx.habits, rules: ctx.rules, changed: () => ctx.hub.broadcastIfChanged() });
   registerInsightsRoutes(app, {
@@ -254,6 +282,8 @@ export async function runBackfill(ctx: AppContext): Promise<void> {
     new RoleStore(ctx.db).refreshMissing();
     // las alertas se recalcularon a mitad de la relectura: la calibracion de 30 dias se rehace con todo
     ctx.rules.recalibrate();
+    // igual el USD por 1 % del plan Max: durante la relectura se calibro con el consumo a medio leer
+    ctx.planWatch.refresh(true);
     ctx.settle();
     ctx.status.backfill = 'listo';
     ctx.log(`[backfill] listo: ${ctx.status.filesDone} archivos revisados`);
@@ -317,6 +347,7 @@ export function startRuntime(ctx: AppContext): Runtime {
         ctx.reconciler.run(t, ctx.registry.openIds(t));
       }
       ctx.budgetWatch.refresh();
+      ctx.planWatch.refresh();
       ctx.habits.refresh();
       ctx.watchdog.check();
       ctx.hub.broadcastIfChanged();

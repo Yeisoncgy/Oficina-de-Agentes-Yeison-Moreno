@@ -14,10 +14,12 @@ import {
   WifiOff,
   Workflow,
 } from 'lucide-react';
+import type { PlanStatus, PlanWindow } from '@shared/contract';
 import { agentsNow } from '@/lib/agentsNow';
 import { formatDayMonth, formatMonthLabel, formatMonthShort, formatPercent, formatTokens, formatUsd } from '@/lib/format';
 import { budgetGauge, budgetTrack, currentMonth } from '@/lib/history';
 import { habitsBadge } from '@/lib/office';
+import { meterPct, planSegText, planTone, windowOpen, type PlanKind } from '@/lib/plan';
 import { isLiteMode } from '@/lib/stream';
 import { pendingTodos } from '@/lib/todo';
 import { activeRunCount, collectRuns, toggleFlowRoom } from '@/lib/workflows';
@@ -26,11 +28,14 @@ import { useOfficeStore, type ConnectionState } from '@/state/store';
 import { useHudEdge } from './hudInsets';
 import { Led, STROKE } from './primitives';
 import { useFitLevel } from './useFitLevel';
+import { useMinuteNow } from './useNow';
 import './extras/extras.css';
+import './plan.css';
 
 /**
  * Barra de arriba (D3): una sola franja con tres grupos que nunca se montan. Vista (izquierda): conexion, vista
- * ligera u oficina 3D, hora y calidad · dinero (centro): hoy, el mes contra el tope y el ritmo · paneles
+ * ligera u oficina 3D, hora y calidad · dinero (centro): hoy, el mes contra el tope y el ritmo (o, con plan Max,
+ * la sesion de 5 horas, la semana y hoy) · paneles
  * (derecha): Pendientes, Agentes, Flujos y Habitos. Cuanto se recorta lo decide useFitLevel midiendo lo que
  * lleva (data-fit); la franja entera publica su borde de abajo (hudInsets), sea una fila o varias.
  */
@@ -192,16 +197,27 @@ function ConnectionStatus({
 }
 
 /**
- * Grupo del dinero (D3): costo de hoy, el mes contra el presupuesto y el ritmo. Es lo ultimo que se recorta.
- * Sin boton de Historial (Hábitos abre el mismo panel) ni de Guía (va dentro de ese panel).
+ * Grupo del dinero (D3). Con plan Max (snapshot.plan) mide la sesion de 5 horas y la semana; si no, el mes
+ * contra el presupuesto. Los dos arman la misma caja (.hud-bar--money), que es la que mide useFitLevel.
  */
 function MoneyGroup() {
+  const hasPlan = useOfficeStore((s) => s.snapshot?.plan != null);
+  return hasPlan ? <PlanGroup /> : <BudgetGroup />;
+}
+
+/**
+ * Modo tope: costo de hoy, el mes contra el presupuesto y el ritmo. Es lo ultimo que se recorta.
+ * Sin boton de Historial (Hábitos abre el mismo panel) ni de Guía (va dentro de ese panel).
+ * El historial del mes se pide cuando ya llego el snapshot (y sin plan): en modo Max no sale ese pedido, y
+ * en demo nunca, porque ninguna cifra del demo sale del servidor.
+ */
+function BudgetGroup() {
   const today = useOfficeStore((s) => s.snapshot?.today ?? null);
   const demo = useOfficeStore((s) => s.demo);
   const openHistory = useOfficeStore((s) => s.openHistory);
   const month = currentMonth(Date.now());
-  const budget = useBudget(month, !demo);
-  const data = budget.data?.month === month ? budget.data : undefined;
+  const budget = useBudget(month, !demo && today !== null);
+  const data = !demo && budget.data?.month === month ? budget.data : undefined;
   const loading = !today || (!demo && budget.isPending);
   const failed = !demo && budget.isError && !data;
 
@@ -357,11 +373,16 @@ function HabitsSeg() {
 
 function TodaySeg({
   today,
+  plan = false,
 }: {
   today: { costUsd: number; tokens: { total: number }; unpricedTokens?: number } | null;
+  /** modo Max: es lo primero que se recorta (.mx-today) y el title habla del plan */
+  plan?: boolean;
 }) {
   const unpriced = today?.unpricedTokens ?? 0;
-  const base = 'Hoy · valor equivalente API (plan Enterprise, no es un cobro real)';
+  const base = plan
+    ? 'Hoy · valor equivalente API: lo que costaría por API (con el plan Max no es un cobro real)'
+    : 'Hoy · valor equivalente API (plan Enterprise, no es un cobro real)';
   const title =
     unpriced > 0 ? `${base}. ${formatTokens(unpriced)} tokens de un modelo sin precio conocido no se suman` : base;
   let usd = '—';
@@ -370,7 +391,7 @@ function TodaySeg({
     else usd = today.costUsd > 0 ? `${formatUsd(today.costUsd)}*` : 'sin precio';
   }
   return (
-    <div className="bar-seg" title={title} data-tour="today">
+    <div className={plan ? 'bar-seg mx-today' : 'bar-seg'} title={title} data-tour="today">
       <span className="label">Hoy</span>
       <span className="today-usd">{usd}</span>
       <span className="today-tok">{today ? `${formatTokens(today.tokens.total)} tok` : ''}</span>
@@ -466,6 +487,72 @@ function MonthSeg({
       <span className={`budget-mini-forecast ${projectedOver ? 'is-over' : ''}`}>
         proy. {formatUsd(data.projectedUsd)}
       </span>
+    </button>
+  );
+}
+
+/**
+ * Modo plan Max: la sesion de 5 horas, la semana y hoy. Se recorta primero hoy (tokens y luego el segmento),
+ * despues el "al tope a las", los medidores y los reinicios; los dos porcentajes no se van nunca (polish.css).
+ * La cuenta regresiva avanza una vez por minuto.
+ */
+function PlanGroup() {
+  const plan = useOfficeStore((s) => s.snapshot?.plan);
+  const today = useOfficeStore((s) => s.snapshot?.today ?? null);
+  const openHistory = useOfficeStore((s) => s.openHistory);
+  const now = useMinuteNow();
+  if (!plan) return null;
+  const open = () => openHistory('budget');
+  return (
+    <div className="hud-bar hud-bar--money win">
+      <PlanSeg kind="session" w={plan.session} now={now} onOpen={open} />
+      <PlanSeg kind="weekly" w={plan.weekly} now={now} onOpen={open} byModel={plan.weeklyByModel} />
+      <TodaySeg today={today} plan />
+    </div>
+  );
+}
+
+function PlanSeg({
+  kind,
+  w,
+  now,
+  onOpen,
+  byModel,
+}: {
+  kind: PlanKind;
+  w: PlanWindow;
+  now: number;
+  onOpen: () => void;
+  byModel?: PlanStatus['weeklyByModel'];
+}) {
+  const open = windowOpen(w);
+  const tone = open ? planTone(w.percent) : 'ok';
+  const text = planSegText(kind, w, now, byModel);
+  return (
+    <button
+      type="button"
+      className={`bar-seg bar-seg--button mx-seg is-${tone}`}
+      onClick={onOpen}
+      data-tour={kind === 'session' ? 'session' : 'week'}
+      aria-label={text.title}
+      title={text.title}
+    >
+      <span className="label">{kind === 'session' ? 'Sesión 5 h' : 'Semana'}</span>
+      {open ? (
+        <>
+          <span className={`budget-mini mx-meter ${tone === 'ok' ? '' : `is-${tone}`}`} aria-hidden>
+            <span className="budget-mini-fill" style={{ width: `${meterPct(w.percent)}%` }} />
+          </span>
+          <span className="mx-pct">{text.value}</span>
+          {text.reset ? <span className="mx-reset">{text.reset}</span> : null}
+          {text.hit ? <span className="mx-hit">· {text.hit}</span> : null}
+        </>
+      ) : (
+        <>
+          <span className="budget-mini is-empty mx-meter" aria-hidden />
+          <span className="mx-idle">{text.value}</span>
+        </>
+      )}
     </button>
   );
 }

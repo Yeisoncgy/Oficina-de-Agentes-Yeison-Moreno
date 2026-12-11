@@ -19,10 +19,11 @@ import {
   Siren,
   TriangleAlert,
 } from 'lucide-react';
-import type { BudgetResponse, BudgetStatus, OfficeRoom, OfficeSnapshot } from '@shared/contract';
+import type { BudgetResponse, BudgetStatus, OfficeRoom, OfficeSnapshot, PlanStatus, PlanWindow } from '@shared/contract';
 import { agentsNow, quietMs, type NowRow, type NowView } from '@/lib/agentsNow';
 import { contextTone } from '@/lib/context';
 import {
+  capitalize,
   elapsedMs,
   formatClock,
   formatDayMonth,
@@ -35,6 +36,19 @@ import {
   formatUsdOrUnpriced,
 } from '@/lib/format';
 import { currentMonth, daysInMonth, localDateKey } from '@/lib/history';
+import {
+  atWhen,
+  elapsedRatio as windowElapsed,
+  formatPlanPercent,
+  meterPct,
+  PLAN_LABEL,
+  planHeadline,
+  planTone,
+  resetInText,
+  windowOpen,
+  type PlanKind,
+  type PlanTone,
+} from '@/lib/plan';
 import { roomAlert, roomState, roomStats, roomStatusText, type RoomState } from '@/lib/office';
 import { roomIdentity } from '@/lib/roomIdentity';
 import { useBudget } from '@/state/api';
@@ -43,13 +57,15 @@ import { serverNow, useOfficeStore } from '@/state/store';
 import { STATE } from '@/theme';
 import { Portrait } from '../PixelArt';
 import { IconButton, Led, PanelState, SkeletonBlock, STROKE } from '../primitives';
+import { useMinuteNow } from '../useNow';
 import { useReducedMotion, useViewportWidth } from '../usePresence';
 import './lite.css';
 
 /**
  * Vista ligera (?lite=1): los mismos datos en vivo sin la oficina 3D, pensada para dejarla abierta en una
  * ventana angosta al lado del editor o a pantalla completa. Responde dos preguntas de un vistazo: como va el
- * gasto del mes contra el tope y que esta haciendo cada agente. Debajo, las salas.
+ * gasto (el mes contra el tope o, con plan Max, la sesion de 5 horas y la semana) y que esta haciendo cada
+ * agente. Debajo, las salas.
  *
  * Fluidez: el reloj vive en componentes chicos (Ticking) que comparten un solo intervalo; la vista grande solo
  * se vuelve a dibujar cuando llega un snapshot, y cada tarjeta de agente solo si cambio algo suyo.
@@ -69,7 +85,7 @@ export function LiteView() {
       <div className="lite-scroll">
         <h1 className="sr-only">Vista ligera</h1>
         <div className="lite-grid">
-          <BudgetPanel snapshot={snapshot} />
+          {snapshot?.plan ? <PlanPanel plan={snapshot.plan} today={snapshot.today} /> : <BudgetPanel snapshot={snapshot} />}
           <AgentsPanel view={view} showSpend={showSpend} loading={loading} />
           <RoomsPanel rooms={rooms} showSpend={showSpend} loading={loading} />
         </div>
@@ -288,10 +304,11 @@ function BudgetPanel({ snapshot }: { snapshot: OfficeSnapshot | null }) {
   const openHistory = useOfficeStore((s) => s.openHistory);
   const demo = useOfficeStore((s) => s.demo);
   // el mismo historial que ya pide la barra de arriba (misma llave): no agrega pedidos al servidor
+  // (se pide con el snapshot ya en mano: en modo Max este panel no se monta, y en demo nunca se pide)
   const month = currentMonth(Date.now());
-  const history = useBudget(month, !demo);
+  const history = useBudget(month, !demo && snapshot !== null);
   const budget = snapshot?.budget;
-  const data = budget && history.data?.month === budget.month ? history.data : undefined;
+  const data = !demo && budget && history.data?.month === budget.month ? history.data : undefined;
 
   const head = (
     <header className="lite-head">
@@ -453,6 +470,151 @@ function BudgetBody({ budget: b, data, head }: { budget: BudgetStatus; data: Bud
         <p className="lite-note">Incluye ~{formatUsd(b.estimatedUsd)} cotizado con precio estimado.</p>
       ) : null}
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------ plan Max */
+
+const LITE_TONE: Record<PlanTone, Tone> = { ok: 'ok', warn: 'near', over: 'over' };
+
+/**
+ * Tarjeta "Plan Max": la sesion de 5 horas y la semana, cada una con su medidor (la marca de abajo es el
+ * tiempo que ya paso de la ventana) y su reinicio. La cuenta regresiva avanza una vez por minuto.
+ */
+function PlanPanel({ plan, today }: { plan: PlanStatus; today: OfficeSnapshot['today'] }) {
+  const openHistory = useOfficeStore((s) => s.openHistory);
+  const now = useMinuteNow();
+  const headline = planHeadline(plan, now);
+  const tone = LITE_TONE[headline.tone];
+  const Icon = TONE_ICON[tone];
+  const estimated = plan.session.source === 'estimado' || plan.weekly.source === 'estimado';
+  const officialAt = plan.official ? atWhen(plan.official.fetchedAt, now) : null;
+  const title = plan.tier && /^max\b/i.test(plan.tier) ? `Plan ${plan.tier}` : 'Plan Max';
+
+  return (
+    <section className="lite-panel lite-budget lite-plan" data-tone={tone} aria-label={title}>
+      <header className="lite-head">
+        <h2 className="lite-title">{title}</h2>
+        <div className="lite-head-aside">
+          <button type="button" className="btn btn--sm" onClick={() => openHistory('budget')}>
+            Ver detalle
+          </button>
+        </div>
+      </header>
+      <div className="lite-budget-body">
+        <div className="lite-budget-main">
+          <p className="lite-status" role="status">
+            <Icon size={14} strokeWidth={2} aria-hidden />
+            <b>{headline.label}</b>
+            {headline.detail ? <span>{headline.detail}</span> : null}
+          </p>
+          <div className="lite-plan-rows">
+            <PlanMeter kind="session" w={plan.session} now={now} />
+            <PlanMeter kind="weekly" w={plan.weekly} now={now} />
+          </div>
+          {windowOpen(plan.session) || windowOpen(plan.weekly) ? (
+            <ul className="lite-legend lite-plan-legend" aria-hidden>
+              <li>
+                <i className="lite-key-ideal" />
+                Tiempo que pasó de la ventana
+              </li>
+            </ul>
+          ) : null}
+        </div>
+        <dl className="lite-stats">
+          <Stat label="Hoy" value={formatUsd(today.costUsd)} sub="valor equivalente API" />
+          <Stat
+            label="Última hora"
+            value={formatUsd(plan.burnPerHourUsd)}
+            sub={
+              windowOpen(plan.session) && plan.burnPerHourUsd > 0 && plan.burnPercentPerHour !== null
+                ? `≈ ${Math.round(plan.burnPercentPerHour)} % de la sesión`
+                : 'últimos 60 min'
+            }
+          />
+          <Stat
+            label="Sesión"
+            value={formatUsd(plan.session.usedUsd)}
+            sub={windowOpen(plan.session) ? `${formatTokens(plan.session.tokens)} tokens` : 'sin sesión abierta'}
+            tone={windowOpen(plan.session) ? undefined : 'muted'}
+          />
+          <Stat label="Semana" value={formatUsd(plan.weekly.usedUsd)} sub={`${formatTokens(plan.weekly.tokens)} tokens`} />
+        </dl>
+      </div>
+      {!plan.calibrated ? (
+        <p className="lite-note">Aún sin estimación: falta una lectura oficial. Abre /usage en Claude Code.</p>
+      ) : estimated ? (
+        <p className="lite-note">
+          ~ es un estimado: {officialAt ? `la lectura oficial de Claude Code ${officialAt}` : 'la última lectura oficial'} más tu
+          consumo local.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function PlanMeter({ kind, w, now }: { kind: PlanKind; w: PlanWindow; now: number }) {
+  const name = PLAN_LABEL[kind];
+  if (!windowOpen(w)) {
+    return (
+      <div className="lite-plan-row is-idle">
+        <div className="lite-plan-top">
+          <span className="lite-stat-label">{name}</span>
+          <span className="lite-plan-pct">{kind === 'session' ? 'Sin sesión abierta' : 'Sin uso'}</span>
+        </div>
+        <div className="lite-meter" aria-hidden>
+          <div className="lite-meter-track" />
+        </div>
+        <p className="lite-plan-reset">
+          {kind === 'session' ? 'La próxima empieza con tu siguiente mensaje a Claude.' : 'Sin consumo desde el último reinicio.'}
+        </p>
+      </div>
+    );
+  }
+  const tone = planTone(w.percent);
+  const fill = meterPct(w.percent);
+  const elapsed = windowElapsed(w, now);
+  const pct = formatPlanPercent(w.percent, w.source);
+  const left = kind === 'session' ? resetInText(w.resetsAt, now) : null;
+  const resetAt = atWhen(w.resetsAt, now);
+  const hit = atWhen(w.hitsLimitAt, now);
+  const label = [
+    `${name}: ${w.percent === null ? 'sin porcentaje' : pct}`,
+    elapsed !== null ? `pasó el ${Math.round(elapsed * 100)} % del tiempo` : null,
+    resetAt ? `se reinicia ${resetAt}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return (
+    <div className="lite-plan-row" data-tone={tone}>
+      <div className="lite-plan-top">
+        <span className="lite-stat-label">{name}</span>
+        <span className="lite-plan-pct">{pct}</span>
+      </div>
+      <div className="lite-meter" role="img" aria-label={label}>
+        <div className="lite-meter-track">
+          {fill > 0 ? (
+            <div className="lite-meter-fill">
+              <i className="lite-meter-base is-end" style={{ width: `${fill}%` }} />
+            </div>
+          ) : null}
+        </div>
+        {elapsed !== null ? <i className="lite-meter-ideal" style={{ left: `${elapsed * 100}%` }} /> : null}
+      </div>
+      <p className="lite-plan-reset">
+        {left && kind === 'session' ? (
+          <>
+            {capitalize(left)}
+            {resetAt ? <span className="lite-muted"> · {resetAt}</span> : null}
+          </>
+        ) : resetAt ? (
+          `Reinicia ${resetAt}`
+        ) : (
+          'Sin hora de reinicio conocida'
+        )}
+        {hit ? <span className="lite-plan-hit"> · al tope {hit}</span> : null}
+      </p>
+    </div>
   );
 }
 

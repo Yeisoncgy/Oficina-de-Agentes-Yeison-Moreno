@@ -662,6 +662,88 @@
   font-size: 12.5px;
 }
 
+/* ---------------------------------------------------------------- plan Max (misma tarjeta que el presupuesto) */
+
+/* dos medidores, uno por ventana; cada uno con su tono (el de la tarjeta es el de la ventana mas cargada) */
+.lite-plan-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lite-plan-row {
+  --tone: var(--lite-ok);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lite-plan-row[data-tone='warn'] {
+  --tone: var(--lite-warn);
+}
+
+.lite-plan-row[data-tone='over'] {
+  --tone: var(--lite-over);
+}
+
+.lite-plan-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lite-plan-pct {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.lite-plan-row[data-tone='warn'] .lite-plan-pct,
+.lite-plan-row[data-tone='over'] .lite-plan-pct {
+  color: var(--tone);
+}
+
+.lite-plan-row.is-idle .lite-plan-pct {
+  font-size: 16px;
+  letter-spacing: 0;
+  color: var(--color-text-secondary);
+}
+
+.lite-plan .lite-meter {
+  margin: 10px 0 12px;
+}
+
+/* cada medidor en el tono de su ventana (la tarjeta en rojo no apaga el relleno, como hace con el exceso del mes) */
+.lite-plan[data-tone] .lite-meter-base {
+  background: var(--tone);
+}
+
+.lite-plan-reset {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.lite-plan-legend {
+  margin-top: 14px;
+}
+
+.lite-plan-hit {
+  font-weight: 700;
+  color: var(--lite-warn);
+}
+
+.lite-plan-row[data-tone='over'] .lite-plan-hit {
+  color: var(--lite-over);
+}
+
 /* ---------------------------------------------------------------- agentes */
 
 .lite-counts {

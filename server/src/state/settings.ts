@@ -1,5 +1,7 @@
 import { cleanLeadName } from '@shared/agents';
+import type { PlanMode } from '@shared/contract';
 import type { Db } from '../db/connection';
+import type { PlanNotified } from './plan';
 
 /** ajuste del presupuesto: el gasto real que dijo el usuario en un momento; desde ahi se suma lo nuevo */
 export interface BudgetBaseline {
@@ -29,6 +31,10 @@ const PROJECT_BUDGETS_KEY = 'project_budgets';
 const SYSTEM_KEY = 'system';
 /** ultimo aviso de presupuesto que ya se mando: { month, threshold, projected, dayOver } */
 const BUDGET_NOTIFIED_KEY = 'budget_notified';
+/** modo del plan que fijo el usuario ('tope' | 'max'); sin la clave es automatico (state/planWatch.ts) */
+const PLAN_MODE_KEY = 'plan_mode';
+/** ultimo umbral avisado de cada ventana del plan Max: { session: {key, threshold}, weekly: {...} } */
+const PLAN_NOTIFIED_KEY = 'plan_notified';
 
 export interface SystemSettings {
   /** avisos del sistema operativo (por defecto encendidos) */
@@ -245,6 +251,36 @@ export class Settings {
 
   setBudgetNotified(v: BudgetNotified): void {
     this.put.run(BUDGET_NOTIFIED_KEY, JSON.stringify(v));
+  }
+
+  /** modo del plan fijado por el usuario; null = automatico */
+  planMode(): PlanMode | null {
+    const v = this.get.get(PLAN_MODE_KEY)?.value;
+    return v === 'tope' || v === 'max' ? v : null;
+  }
+
+  setPlanMode(mode: PlanMode | null): void {
+    if (mode === null) this.del.run(PLAN_MODE_KEY);
+    else this.put.run(PLAN_MODE_KEY, mode);
+  }
+
+  planNotified(): PlanNotified | null {
+    try {
+      const v = JSON.parse(this.get.get(PLAN_NOTIFIED_KEY)?.value ?? 'null') as Partial<PlanNotified> | null;
+      if (!v || typeof v !== 'object') return null;
+      const entry = (e: unknown): PlanNotified['session'] => {
+        if (!e || typeof e !== 'object') return null;
+        const o = e as { key?: unknown; threshold?: unknown };
+        return typeof o.key === 'string' && typeof o.threshold === 'number' ? { key: o.key, threshold: o.threshold } : null;
+      };
+      return { session: entry(v.session), weekly: entry(v.weekly) };
+    } catch {
+      return null;
+    }
+  }
+
+  setPlanNotified(v: PlanNotified): void {
+    this.put.run(PLAN_NOTIFIED_KEY, JSON.stringify(v));
   }
 
   /**

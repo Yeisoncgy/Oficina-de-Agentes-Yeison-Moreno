@@ -36,7 +36,26 @@ if (HIDDEN) fs.rmSync(ERROR_FILE, { force: true });
 
 function writeError(lines: string[]): void {
   fs.mkdirSync(path.dirname(ERROR_FILE), { recursive: true });
-  fs.writeFileSync(ERROR_FILE, `﻿${lines.join('\r\n')}`, 'utf16le');
+  if (process.platform === 'win32') {
+    fs.writeFileSync(ERROR_FILE, `﻿${lines.join('\r\n')}`, 'utf16le');
+    return;
+  }
+  // Linux y macOS: nadie lee el archivo por el usuario (no hay Colmena.js), asi que ademas sale un aviso
+  fs.writeFileSync(ERROR_FILE, `${lines.join('\n')}\n`, 'utf8');
+  const [title = 'Colmena no pudo abrir', ...rest] = lines;
+  const body = rest.filter((l) => l.trim()).slice(0, 6).join('\n') || `El detalle quedó en ${ERROR_FILE}`;
+  try {
+    const cmd = process.platform === 'darwin' ? 'osascript' : 'notify-send';
+    const args =
+      process.platform === 'darwin'
+        ? ['-e', `display notification ${JSON.stringify(body)} with title ${JSON.stringify(`Colmena: ${title}`)}`]
+        : ['--app-name=Colmena', '--urgency=critical', '--', `Colmena: ${title}`, body];
+    spawn(cmd, args, { stdio: 'ignore', detached: true })
+      .on('error', () => {})
+      .unref();
+  } catch {
+    // sin el comando de avisos: queda el archivo
+  }
 }
 
 const webTsconfig = path.join(ROOT, 'web', 'tsconfig.json');
@@ -264,9 +283,93 @@ async function responds(url: string): Promise<boolean> {
   }
 }
 
+// Linux: ventana propia de Firefox (como Orbis), con perfil aparte, sin pestanas ni barra de direcciones y con
+// la clase "colmena" para que el dock la agrupe bajo su icono. COLMENA_NAVEGADOR=xdg-open vuelve al navegador
+// por defecto. F5 recarga y F11 pone pantalla completa.
+const STATE_DIR = path.join(process.env.XDG_STATE_HOME || path.join(process.env.HOME ?? '', '.local', 'state'), 'colmena');
+const APP_PROFILE = path.join(STATE_DIR, 'ventana-firefox');
+const APP_PREFS = [
+  ['browser.shell.checkDefaultBrowser', false],
+  ['browser.aboutwelcome.enabled', false],
+  ['startup.homepage_welcome_url', ''],
+  ['startup.homepage_welcome_url.additional', ''],
+  ['browser.startup.homepage_override.mstone', 'ignore'],
+  ['termsofuse.bypassNotification', true],
+  ['datareporting.policy.dataSubmissionPolicyBypassNotification', true],
+  ['datareporting.policy.dataSubmissionEnabled', false],
+  ['datareporting.policy.firstRunURL', ''],
+  ['datareporting.healthreport.uploadEnabled', false],
+  ['toolkit.telemetry.reportingpolicy.firstRun', false],
+  ['browser.sessionstore.resume_from_crash', false],
+  ['browser.tabs.warnOnClose', false],
+  ['browser.tabs.inTitlebar', 0],
+  ['toolkit.legacyUserProfileCustomizations.stylesheets', true],
+  ['sidebar.revamp', false],
+  ['sidebar.verticalTabs', false],
+  ['browser.ml.chat.enabled', false],
+  ['browser.translations.automaticallyPopup', false],
+  ['browser.toolbars.bookmarks.visibility', 'never'],
+  ['extensions.pocket.enabled', false],
+  ['gfx.webrender.all', true],
+  ['layers.acceleration.force-enabled', true],
+] as const;
+
+function hasCommand(cmd: string): boolean {
+  return (process.env.PATH ?? '').split(path.delimiter).some((dir) => {
+    try {
+      fs.accessSync(path.join(dir, cmd), fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** La ventana de Colmena ya esta abierta: un Firefox con nuestro perfil sigue vivo */
+function appWindowOpen(): boolean {
+  try {
+    return fs.readdirSync('/proc').some((pid) => {
+      if (!/^\d+$/.test(pid)) return false;
+      try {
+        return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(APP_PROFILE);
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+function openAppWindow(): boolean {
+  if (process.env.COLMENA_NAVEGADOR === 'xdg-open' || !hasCommand('firefox')) return false;
+  if (appWindowOpen()) return true; // ya esta: GNOME la trae al frente desde el dock
+  try {
+    fs.mkdirSync(path.join(APP_PROFILE, 'chrome'), { recursive: true });
+    const prefs = APP_PREFS.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`);
+    fs.writeFileSync(path.join(APP_PROFILE, 'user.js'), `// Ventana de Colmena (se reescribe en cada arranque)\n${prefs.join('\n')}\n`);
+    fs.writeFileSync(
+      path.join(APP_PROFILE, 'chrome', 'userChrome.css'),
+      '/* Ventana tipo aplicacion: sin pestanas ni barra de direcciones */\n#TabsToolbar, #nav-bar, #PersonalToolbar { visibility: collapse !important; }\n',
+    );
+  } catch {
+    return false;
+  }
+  const args = ['--class', 'colmena', '--name', 'colmena', '--profile', APP_PROFILE, '--no-remote', WEB_URL];
+  spawn('firefox', args, { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
+  return true;
+}
+
 function openBrowser(): void {
   if (NO_BROWSER) return;
-  spawn('explorer.exe', [WEB_URL], { stdio: 'ignore', detached: true }).unref();
+  if (process.platform === 'linux' && openAppWindow()) return;
+  // el abridor de cada sistema: explorer en Windows, xdg-open en Linux (el navegador por defecto), open en macOS
+  const opener = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  spawn(opener, [WEB_URL], { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -343,7 +446,7 @@ printHeader();
 
 // Otra Colmena ya abierta (doble clic repetido o `npm run dev` en otra terminal): solo abre el navegador
 if (await health(`${WEB_URL}/api/health`)) {
-  out.write(`\n   ${paint(TEAL, '●')}  Colmena ya estaba abierta. La abro en el navegador.\n\n`);
+  out.write(`\n   ${paint(TEAL, '●')}  Colmena ya estaba abierta. La abro en su ventana.\n\n`);
   openBrowser();
   if (!HIDDEN) await sleep(3_000);
   process.exit(0);

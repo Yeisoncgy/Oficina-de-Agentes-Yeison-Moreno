@@ -13,6 +13,8 @@
   "scripts": {
     "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w web\"",
     "colmena": "node --import tsx launcher/colmena.mts",
+    "colmena:mac": "bash launcher/colmena-mac.sh",
+    "instalar:mac": "bash launcher/instalar-mac.sh",
     "start": "npm run build -w web && concurrently -k -n server,web -c yellow,cyan \"npm run dev -w server\" \"npm run preview -w web\"",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "test": "npm run test -w server && npm run test -w web",

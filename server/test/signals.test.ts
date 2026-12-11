@@ -379,7 +379,7 @@ describe('migracion v13', () => {
     db.prepare(`INSERT INTO file_offsets (path_key, path, byte_offset, size, mtime_ms) VALUES ('k', 'p', 1, 1, 1)`).run();
     db.pragma('user_version = 12');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(20);
+    expect(db.pragma('user_version', { simple: true })).toBe(21);
     expect(db.prepare(`SELECT agent_id, role, look_type FROM agents ORDER BY agent_id`).all()).toEqual([
       { agent_id: 'a1', role: null, look_type: null },
       { agent_id: 's1', role: 'orchestrator', look_type: null },

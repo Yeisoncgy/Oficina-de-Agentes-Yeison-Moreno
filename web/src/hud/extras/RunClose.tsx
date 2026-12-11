@@ -2,13 +2,15 @@ import type { BudgetRisk, WorkflowForecast, WorkflowRun } from '@shared/contract
 import { formatPercent, formatUsd, formatUsdOrUnpriced } from '@/lib/format';
 import { runClose } from '@/lib/runClose';
 import { forecastText, ROLE_LABEL } from '@/lib/workflows';
+import { usePlanMode } from '@/state/store';
 import './extras.css';
 
 const RISK_TONE: Record<BudgetRisk, string> = { low: '', medium: 'x-warn', high: 'x-error' };
 
-/** Parte de lo que queda del presupuesto del mes que se llevaria la corrida en curso */
+/** Parte de lo que queda del presupuesto del mes que se llevaria la corrida en curso (con plan Max no hay mes) */
 export function MonthShare({ forecast }: { forecast: WorkflowForecast | null }) {
-  if (!forecast || forecast.monthAvailableUsd === undefined || forecast.monthAvailableUsd === null) return null;
+  const plan = usePlanMode();
+  if (plan || !forecast || forecast.monthAvailableUsd === undefined || forecast.monthAvailableUsd === null) return null;
   const available = forecast.monthAvailableUsd;
   const tone = forecast.monthRisk ? RISK_TONE[forecast.monthRisk] : '';
   const text =

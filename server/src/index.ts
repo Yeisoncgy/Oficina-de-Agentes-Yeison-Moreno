@@ -1,11 +1,11 @@
 import { buildApp, createContext, runBackfill, startRuntime } from './app';
-import { CLAUDE_HOME, DB_PATH, HOST, IDLE_EXIT_MS, PORT } from './config';
+import { CLAUDE_HOME, DB_PATH, HOST, IDLE_EXIT_MS, PORT, WEB_DIR } from './config';
 import { openDb } from './db/connection';
 import { systemNotifier } from './state/notifier';
 
 const db = openDb(DB_PATH);
 const ctx = createContext({ db, claudeHome: CLAUDE_HOME, notifier: systemNotifier() });
-const app = buildApp(ctx);
+const app = buildApp(ctx, { webDir: WEB_DIR });
 
 await app.listen({ host: HOST, port: PORT });
 console.log(`[server] escuchando en http://${HOST}:${PORT}`);

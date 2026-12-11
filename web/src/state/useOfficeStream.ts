@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { createMockSnapshot } from '@/scene/mock';
+import { createMockSnapshot, demoPlanFrom } from '@/scene/mock';
 import {
   backoffDelay,
   connectionAfterFailure,
@@ -23,7 +23,9 @@ export function useOfficeStream(): void {
 function startDemo(): () => void {
   const store = useOfficeStore.getState();
   store.setDemo(true);
-  const tick = () => useOfficeStore.getState().setSnapshot(createMockSnapshot(serverNow()));
+  // plan Max de ejemplo; ?plan=tope lo quita (presupuesto mensual), ?plan=libre y ?plan=alto muestran otros estados
+  const plan = demoPlanFrom(window.location.search);
+  const tick = () => useOfficeStore.getState().setSnapshot(createMockSnapshot(serverNow(), plan));
   tick();
   store.setConnection('live');
   const id = window.setInterval(tick, DEMO_TICK_MS);

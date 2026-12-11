@@ -15,7 +15,10 @@ export interface FitCuts {
   view: number;
   /** 1 sin teclas · 2 sin textos (queda icono e insignia) */
   panels: number;
-  /** 1 sin tokens de hoy · 2 sin proyeccion, salvo la que avisa · 3 sin ritmo · 4 sin barrita ni proyeccion */
+  /**
+   * 1 sin tokens de hoy · 2 sin proyeccion, salvo la que avisa · 3 sin ritmo · 4 sin barrita ni proyeccion.
+   * Con plan Max: 1 sin tokens de hoy ni "al tope a las" · 2 sin hoy · 3 sin medidores · 4 sin reinicios
+   */
   money: number;
 }
 

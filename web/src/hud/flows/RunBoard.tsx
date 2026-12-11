@@ -41,7 +41,7 @@ import {
 } from '@/lib/workflows';
 import { describeApiError } from '@/state/api';
 import { dismissRun } from '@/state/notesApi';
-import { useOfficeStore } from '@/state/store';
+import { useOfficeStore, usePlanMode } from '@/state/store';
 import { Portrait } from '../PixelArt';
 import { Led, STROKE } from '../primitives';
 import { useNow } from '../useNow';
@@ -326,6 +326,7 @@ function ForecastStat({ forecast }: { forecast: WorkflowForecast | null }) {
  */
 function DismissButton({ runId }: { runId: string }) {
   const demo = useOfficeStore((s) => s.demo);
+  const plan = usePlanMode();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (demo) return null;
@@ -346,7 +347,11 @@ function DismissButton({ runId }: { runId: string }) {
         className="fx-chipbtn"
         onClick={() => void onClick()}
         disabled={busy}
-        title="Sacar este flujo de la lista. No borra nada en Claude Code y su costo sigue en el presupuesto"
+        title={
+          plan
+            ? 'Sacar este flujo de la lista. No borra nada en Claude Code y su consumo sigue contando'
+            : 'Sacar este flujo de la lista. No borra nada en Claude Code y su costo sigue en el presupuesto'
+        }
       >
         <ListX size={14} strokeWidth={STROKE} aria-hidden />
         <span>{busy ? 'Quitando…' : 'Quitar de la lista'}</span>

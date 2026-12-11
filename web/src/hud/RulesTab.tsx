@@ -5,6 +5,7 @@ import { formatDayMonth, formatTimeOfDay, formatUsd } from '@/lib/format';
 import { formatEsInput, parseEsNumber } from '@/lib/history';
 import { rowEnterDelay } from '@/lib/motion';
 import { describeApiError, useRules, useSetRulesNotify, useUpdateRule } from '@/state/api';
+import { usePlanMode } from '@/state/store';
 import { RULE_HINT, RULE_SOURCE_LABEL } from './insights/model';
 import { PanelState, SkeletonBlock, STROKE } from './primitives';
 import './insights.css';
@@ -17,6 +18,7 @@ function ruleRange(rule: RuleConfig): { min: number; max: number } {
 
 /** Reglas de aviso: umbral calibrado (p90) o propio, encendido y aviso del navegador. Solo avisan. */
 export function RulesTab() {
+  const plan = usePlanMode();
   const query = useRules();
   const data = query.data;
 
@@ -41,10 +43,12 @@ export function RulesTab() {
           Umbral calibrado = p90 de los últimos {data.windowDays} días, nunca bajo el mínimo · calibrado el{' '}
           {formatDayMonth(data.calibratedAt)} a las {formatTimeOfDay(data.calibratedAt)}
         </p>
-        <p className="note">
-          En las reglas de costo manda además lo que queda del presupuesto del mes: una sesión no debería pasar en un
-          día del recomendado por día, un flujo del 25 % de lo que queda y un agente del 10 %.
-        </p>
+        {plan ? null : (
+          <p className="note">
+            En las reglas de costo manda además lo que queda del presupuesto del mes: una sesión no debería pasar en un
+            día del recomendado por día, un flujo del 25 % de lo que queda y un agente del 10 %.
+          </p>
+        )}
         <p className="note">Las reglas solo avisan: la app nunca actúa sobre una sesión.</p>
       </div>
       <NotifyToggle enabled={data.notifyBrowser} />
@@ -62,6 +66,7 @@ function ruleValueText(value: number, unit: RuleConfig['unit']): string {
 }
 
 function RuleItem({ rule, delay }: { rule: RuleConfig; delay: number }) {
+  const plan = usePlanMode();
   const inputId = useId();
   const nameId = useId();
   const update = useUpdateRule();
@@ -114,7 +119,7 @@ function RuleItem({ rule, delay }: { rule: RuleConfig; delay: number }) {
           {(rule.source === 'custom' || rule.source === 'budget') && rule.calibratedValue !== null ? (
             <span className="num">p90 {ruleValueText(rule.calibratedValue, rule.unit)}</span>
           ) : null}
-          {rule.source !== 'budget' && rule.budgetCapUsd !== undefined && rule.budgetCapUsd !== null ? (
+          {!plan && rule.source !== 'budget' && rule.budgetCapUsd !== undefined && rule.budgetCapUsd !== null ? (
             <span className="num" title="Tope que sale de lo que queda del presupuesto del mes">
               tope del mes {ruleValueText(rule.budgetCapUsd, rule.unit)}
             </span>

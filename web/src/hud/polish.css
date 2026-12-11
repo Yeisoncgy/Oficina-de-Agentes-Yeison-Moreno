@@ -51,6 +51,18 @@ select {
   display: none;
 }
 
+/*
+ * Plan Max (snapshot.plan), mismos escalones de data-money: hoy es lo primero que se va y los dos porcentajes,
+ * lo ultimo. 1 sin tokens de hoy (regla de arriba) ni "al tope a las" (sigue en el title) · 2 sin el segmento de
+ * hoy · 3 sin medidores · 4 sin reinicios: quedan "SESIÓN 5 H ~42 %" y "SEMANA 18 %"
+ */
+.hud-top:is([data-money='1'], [data-money='2'], [data-money='3'], [data-money='4']) .mx-hit,
+.hud-top:is([data-money='2'], [data-money='3'], [data-money='4']) .mx-today,
+.hud-top:is([data-money='3'], [data-money='4']) .mx-meter,
+.hud-top[data-money='4'] .mx-reset {
+  display: none;
+}
+
 /* lo que se esconde a la vista pero el lector de pantalla sigue leyendo (el aviso de costo es role=alert) */
 .hud-top[data-view='2'] .conn-text,
 .hud-top[data-money='4'] .bar-seg-error-text {

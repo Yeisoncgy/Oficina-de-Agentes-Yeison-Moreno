@@ -331,6 +331,11 @@ export interface OfficeSnapshot {
   /** estado del presupuesto del mes: umbrales, ritmo y fecha de agotamiento (ausente = demo o fixtures) */
   budget?: BudgetStatus;
   /**
+   * Modo "plan Max": consumo de la ventana de 5 horas y de la semana. Presente solo cuando el plan activo es
+   * 'max'; en ese modo `budget` viene ausente (no hay tope mensual en USD).
+   */
+  plan?: PlanStatus;
+  /**
    * Pendientes del usuario, de toda la herramienta: no son de ninguna sala ni sesion. Las mas viejas primero
    * (ausente = demo o fixtures). Usan las rutas de las notas con la llave TODO_KEY.
    */
@@ -380,6 +385,97 @@ export interface BudgetStatus {
   estimatedUsd: number;
   /** proyectos que pasaron su tope del mes */
   projectsOver: Array<{ project: string; spentUsd: number; capUsd: number }>;
+}
+
+// ---- Plan Max: ventana de 5 horas y semana ----
+// La suscripcion Max no se mide contra un tope en USD sino contra dos ventanas: la sesion de 5 horas y la
+// semana. Claude Code guarda la ultima lectura oficial en ~/.claude.json (cachedUsageUtilization); Colmena
+// solo la LEE (no llama a Anthropic). Entre lecturas estima el porcentaje con el consumo local (valor
+// equivalente API) y la relacion USD-por-1% calibrada con las lecturas oficiales anteriores.
+//
+// GET /api/plan                  -> PlanResponse
+// PUT /api/settings/plan {mode}  -> { mode: PlanMode, source: 'auto' | 'custom' }  (mode null = volver a auto)
+
+/** 'tope': presupuesto mensual en USD (Enterprise / API). 'max': ventanas de la suscripcion. */
+export type PlanMode = 'tope' | 'max';
+
+export interface PlanWindow {
+  /** inicio de la ventana en curso (ISO); null si no hay ventana abierta (sin actividad desde el ultimo reinicio) */
+  startsAt: string | null;
+  /** cuando se reinicia (ISO); null si no hay ventana abierta o no se conoce */
+  resetsAt: string | null;
+  /** % usado, 0..100+ (puede pasar de 100); null si aun no hay con que calcularlo */
+  percent: number | null;
+  /**
+   * de donde sale percent. 'oficial': la lectura de Claude Code es de esta ventana y no hubo consumo local
+   * despues. 'estimado': lectura oficial + consumo local posterior, o solo consumo local calibrado.
+   */
+  source: 'oficial' | 'estimado' | null;
+  /** valor equivalente API consumido en la ventana (USD) y tokens totales */
+  usedUsd: number;
+  tokens: number;
+  /** umbral mas alto ya cruzado de percent */
+  threshold: BudgetThreshold;
+  /** al ritmo reciente, cuando llega al 100 % (ISO) si eso pasa ANTES del reinicio; null si alcanza */
+  hitsLimitAt: string | null;
+}
+
+export interface PlanOfficialReading {
+  /** cuando Claude Code guardo la lectura (ISO) */
+  fetchedAt: string;
+  sessionPercent: number | null;
+  weeklyPercent: number | null;
+}
+
+/** Estado vivo del plan Max (va en el snapshot). */
+export interface PlanStatus {
+  mode: 'max';
+  /** nombre legible del plan si se puede deducir ('Max 5x', 'Max 20x', 'Pro'); null si no */
+  tier: string | null;
+  session: PlanWindow;
+  weekly: PlanWindow;
+  /** ventanas semanales por modelo cuando Claude Code las reporta (p.ej. Opus); vacio si no */
+  weeklyByModel: Array<{ model: string; percent: number; resetsAt: string | null }>;
+  /** ultima lectura oficial guardada por Claude Code; null si nunca hubo */
+  official: PlanOfficialReading | null;
+  /** hay al menos una calibracion USD-por-1% (sin ella percent solo sale de la lectura oficial) */
+  calibrated: boolean;
+  /** hoy (dia local): valor equivalente API */
+  todayUsd: number;
+  /** consumo de los ultimos 60 minutos (USD) y en puntos de % de la sesion por hora (null sin calibrar) */
+  burnPerHourUsd: number;
+  burnPercentPerHour: number | null;
+}
+
+export interface PlanResponse {
+  /** modo activo y de donde sale: 'auto' (deducido de la cuenta de Claude Code) o 'custom' (lo fijo el usuario) */
+  mode: PlanMode;
+  modeSource: 'auto' | 'custom';
+  /** null cuando mode es 'tope' */
+  status: PlanStatus | null;
+  /** ventanas de 5 horas de los ultimos 7 dias, la mas nueva primero (incluye la que esta en curso) */
+  sessions: Array<{
+    startsAt: string;
+    endsAt: string;
+    usedUsd: number;
+    tokens: number;
+    /** % al cierre: oficial si hubo lectura dentro de la ventana, si no estimado; null sin calibrar */
+    percent: number | null;
+    current: boolean;
+  }>;
+  /** consumo por dia local de la semana en curso (desde el ultimo reinicio semanal), el mas viejo primero */
+  week: Array<{ date: string; usedUsd: number; tokens: number; percent: number | null }>;
+  /**
+   * USD equivalentes que valen 1 % de cada ventana segun la calibracion; null sin calibrar. samples = lecturas
+   * validas usadas (sesion + semana); sessionSamples/weeklySamples las separan.
+   */
+  calibration: {
+    sessionUsdPerPercent: number | null;
+    weeklyUsdPerPercent: number | null;
+    samples: number;
+    sessionSamples?: number;
+    weeklySamples?: number;
+  };
 }
 
 export interface ArchivedRoom {

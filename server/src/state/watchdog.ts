@@ -1,5 +1,6 @@
-import type { BudgetStatus, OfficeSnapshot } from '@shared/contract';
+import type { BudgetStatus, OfficeSnapshot, PlanStatus } from '@shared/contract';
 import type { Notifier } from './notifier';
+import { planNotices } from './plan';
 import type { BudgetNotified, Settings } from './settings';
 
 const usdFmt = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -18,6 +19,8 @@ const IDLE_CHECK_MS = 30_000;
 export interface WatchdogDeps {
   settings: Settings;
   budget: () => BudgetStatus;
+  /** estado del plan Max; con el (modo 'max') los avisos del mes se cambian por los de las ventanas */
+  plan?: () => PlanStatus | null;
   snapshot: () => OfficeSnapshot;
   /** pestanas conectadas */
   clients: () => number;
@@ -38,7 +41,8 @@ export function budgetNotice(b: BudgetStatus): { title: string; body: string } {
 
 /**
  * Avisos del sistema. Los del presupuesto (umbral cruzado, proyeccion por encima, dia por encima del
- * recomendado, tope de un proyecto) salen siempre y una sola vez: lo ya avisado se guarda en settings. Las
+ * recomendado, tope de un proyecto) salen siempre y una sola vez: lo ya avisado se guarda en settings. Con plan
+ * Max no hay presupuesto del mes: en su lugar avisan la sesion de 5 h y la semana (planNotices). Las
  * alertas criticas y los agentes que esperan una respuesta solo salen por aqui cuando no hay ninguna pestana
  * abierta (con pestana ya avisa el navegador).
  */
@@ -52,7 +56,9 @@ export class Watchdog {
   check(): void {
     const { settings, notifier } = this.deps;
     if (!settings.system().notifyDesktop) return;
-    this.checkBudget();
+    const plan = this.deps.plan?.() ?? null;
+    if (plan) this.checkPlan(plan);
+    else this.checkBudget();
 
     if (this.deps.clients() > 0) {
       // el navegador se encarga; al quedar sin pestanas no se repite lo que ya estaba a la vista
@@ -113,6 +119,15 @@ export class Watchdog {
     next.projects = next.projects.filter((name) => b.projectsOver.some((p) => p.project === name));
 
     if (JSON.stringify(next) !== JSON.stringify(saved)) settings.setBudgetNotified(next);
+  }
+
+  /** plan Max: sesion de 5 h y semana al cruzar 50/75/90/100 %, una vez por ventana y umbral */
+  private checkPlan(plan: PlanStatus): void {
+    const { settings, notifier } = this.deps;
+    const saved = settings.planNotified();
+    const { notices, next } = planNotices(plan, saved);
+    for (const n of notices) notifier.notify(n.title, n.body);
+    if (JSON.stringify(next) !== JSON.stringify(saved)) settings.setPlanNotified(next);
   }
 
   /** alertas criticas vivas y agentes que esperan respuesta, con el texto de su aviso */

@@ -97,10 +97,10 @@ describe('ritmo de la escena', () => {
       return n;
     };
     expect(every(60, RATE.active)).toBe(1);
-    expect(every(60, RATE.idle)).toBe(2);
-    expect(every(60, RATE.background)).toBe(3);
+    expect(every(60, RATE.idle)).toBe(3);
+    expect(every(60, RATE.background)).toBe(6);
     expect(every(144, RATE.active)).toBe(2);
-    expect(every(144, RATE.idle)).toBe(5);
+    expect(every(144, RATE.idle)).toBe(7);
     expect(every(30, RATE.active)).toBe(1);
     // equipo lento: cada refresco llega tarde y se dibujan todos
     expect(frameDue(120, RATE.idle, 60)).toBe(true);

@@ -274,7 +274,7 @@ describe('corrida sintetica wf_falso', () => {
     const before = snapshot();
     ctx.db.pragma('user_version = 2');
     migrate(ctx.db);
-    expect(ctx.db.pragma('user_version', { simple: true })).toBe(20);
+    expect(ctx.db.pragma('user_version', { simple: true })).toBe(21);
     expect(get(`SELECT COUNT(*) AS n FROM file_offsets WHERE path_key LIKE '%journal.jsonl'`)?.n).toBe(0);
     await runBackfill(ctx);
     expect(snapshot()).toEqual(before);

@@ -42,6 +42,8 @@ export interface TourContext {
   agentId: string | null;
   /** false en pantallas angostas: solo tarjetas al centro, sin resaltar ni abrir paneles */
   spotlight: boolean;
+  /** plan Max (snapshot.plan): el gasto se mide por la sesion de 5 horas y la semana, no por el mes */
+  plan?: boolean;
 }
 
 /** pantallas mas angostas que esto: la guia va sin resaltar */
@@ -76,6 +78,7 @@ export function pickTourAgent(snapshot: Pick<OfficeSnapshot, 'rooms' | 'leadRoom
 
 export function tourSteps(ctx: TourContext): TourStep[] {
   const { name, demo, spotlight } = ctx;
+  const plan = ctx.plan === true;
   const hasRooms = ctx.rooms > 0;
   const agentId = hasRooms ? ctx.agentId : null;
   const opensAgent = spotlight && agentId !== null;
@@ -97,14 +100,23 @@ export function tourSteps(ctx: TourContext): TourStep[] {
           : 'Si la oficina está conectada. Si dice «Sin conexión», revisa que Colmena siga abierta.',
       ],
     },
-    {
-      ...base('spend', 'Gasto'),
-      target: el('[data-tour="today"], [data-tour="month"]'),
-      body: [
-        'Lo de hoy y lo del mes, en valor equivalente API. No es un cobro real.',
-        demo ? 'El mes necesita el servidor.' : 'Clic en la barra del mes para ajustar el presupuesto.',
-      ],
-    },
+    plan
+      ? {
+          ...base('spend', 'Tu plan Max'),
+          target: el('[data-tour="session"], [data-tour="week"], [data-tour="today"]'),
+          body: [
+            'Cuánto llevas de la sesión de 5 horas y de la semana, y cuándo se reinicia cada una. Con ~ es un estimado.',
+            demo ? 'En el demo son datos de ejemplo.' : 'Clic en la sesión para ver el detalle del plan.',
+          ],
+        }
+      : {
+          ...base('spend', 'Gasto'),
+          target: el('[data-tour="today"], [data-tour="month"]'),
+          body: [
+            'Lo de hoy y lo del mes, en valor equivalente API. No es un cobro real.',
+            demo ? 'El mes necesita el servidor.' : 'Clic en la barra del mes para ajustar el presupuesto.',
+          ],
+        },
     {
       ...base('rooms', 'Salas'),
       target: el('#room-list'),
@@ -148,7 +160,7 @@ export function tourSteps(ctx: TourContext): TourStep[] {
       keys: ['A'],
       body: [
         'Lo que gasta tokens de más y qué pedirle distinto a Claude. En rojo: hay una alerta.',
-        demo ? 'Ahí están también el gasto, el ranking y las reglas (necesitan el servidor).' : 'Ahí están también el gasto, el ranking y las reglas.',
+        `Ahí están también ${plan ? 'el plan, ' : ''}el gasto, el ranking y las reglas${demo ? ' (necesitan el servidor)' : ''}.`,
       ],
     },
     {

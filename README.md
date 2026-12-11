@@ -66,6 +66,31 @@ lee tu historial de Claude Code, mostrando el avance.
 | `npm start` | Compila y sirve la versión optimizada desde la terminal. `Ctrl+C` la apaga. |
 | `npm run dev` | Solo para programarla: recarga al tocar el código, pero va más lenta. |
 
+### En el Mac
+
+Necesitas Node.js 24.15 o superior y Chrome. Una sola vez:
+
+```bash
+npm ci
+npm run instalar:mac
+```
+
+Queda **Colmena.app** en `~/Applications` (ábrela con Spotlight o arrástrala al Dock) y el comando `colmena`.
+Se quita con `npm run instalar:mac -- --quitar`.
+
+- **Un solo programa.** El servidor sirve también la oficina compilada, sin el segundo proceso de Vite: unos
+  190 MB en memoria en vez de 335. Por eso en el Mac la dirección es http://127.0.0.1:4317.
+- **Abre en la vista ligera**, que es la que conviene dejar abierta todo el día: los mismos datos sin la oficina
+  3D. La oficina queda a un clic (botón **Oficina 3D**); para abrir siempre en ella, `COLMENA_VISTA=oficina`.
+- **Se apaga sola** 3 minutos después de cerrar la ventana. El registro está en `~/Library/Logs/Colmena.log`.
+
+Medido en un MacBook Air M5, con la ventana a la vista y en reposo, en porcentaje de un núcleo:
+
+| Vista | Antes | Ahora |
+|:---|---:|---:|
+| Ligera | 19 a 25 % | 3 % |
+| Oficina 3D | 49 % | 24 % |
+
 <details>
 <summary><b>Acceso directo en el escritorio, modo demo y otra carpeta de Claude</b></summary>
 
@@ -226,8 +251,11 @@ gráfica dedicada.
 
 - **Automática por defecto.** Arranca según la tarjeta que detecta y, si el equipo no alcanza, baja sola un
   nivel. El botón del velocímetro en la barra la fija a mano y lo recuerda en ese navegador.
-- **Dibuja solo lo necesario.** 60 cuadros por segundo mientras la usas, 30 cuando está quieta, 20 si la ventana
+- **Dibuja solo lo necesario.** 60 cuadros por segundo mientras la usas, 20 cuando está quieta, 10 si la ventana
   está a la vista pero trabajas en otra, y nada con la pestaña oculta.
+- **Las animaciones que nunca paran van a pasos.** El led que late, el anillo de la barra y las ondas de un flujo
+  cambian pocas veces por segundo y todas a la vez (5 en la oficina, 2 en la vista ligera). Suaves, cada una
+  obligaba al navegador a recomponer la ventana 60 veces por segundo: era la mitad del gasto en reposo.
 - **Sombras bajo demanda.** Solo se recalculan cuando alguien camina.
 - **Interfaz liviana.** Sin desenfoques de fondo, que es lo que más pesa en equipos sin tarjeta dedicada.
 
@@ -249,6 +277,7 @@ Se agregan al final de http://127.0.0.1:5317, por ejemplo `/?lite=1` o `/?calida
 | `?perf=1` | Muestra la lectura de rendimiento en vivo. |
 | `?hora=18.5` | Fija la hora de la luz (0 a 24, con decimales). |
 | `?fx=0` | Apaga todo el revelado de la imagen. |
+| `?suave=1` | Deja suaves las animaciones que nunca paran (gasta más en reposo). |
 
 </details>
 

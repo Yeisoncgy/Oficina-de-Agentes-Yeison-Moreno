@@ -166,7 +166,7 @@ describe('cuando vuelve lo descartado', () => {
 
   it('se guarda en la DB (tabla de la v16) y sobrevive a un reinicio', () => {
     const db = openDb(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(20);
+    expect(db.pragma('user_version', { simple: true })).toBe(21);
     new DismissedAlerts(db, NOW).add([{ key: 'f:x', level: 'warning', size: 0, children: [] }], NOW);
     expect(new DismissedAlerts(db, NOW + MIN).has('f:x')).toBe(true);
   });

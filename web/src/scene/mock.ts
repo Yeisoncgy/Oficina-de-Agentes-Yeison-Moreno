@@ -14,6 +14,8 @@ import type {
   OfficeAgent,
   OfficeRoom,
   OfficeSnapshot,
+  PlanStatus,
+  PlanWindow,
   TokenBreakdown,
   WorkflowAgentRef,
   WorkflowPhase,
@@ -286,7 +288,88 @@ function cycling(
   });
 }
 
-export function createMockSnapshot(nowMs: number): OfficeSnapshot {
+/**
+ * Plan del demo (?plan= en la URL). max: plan Max de ejemplo, sesion ~42 % estimada y semana ~18 % ·
+ * libre: sin sesion de 5 h abierta · alto: sesion al ~92 % que llega al tope antes del reinicio ·
+ * tope: sin plan, como un equipo con presupuesto mensual en USD.
+ */
+export type DemoPlan = 'max' | 'libre' | 'alto' | 'tope';
+
+export function demoPlanFrom(search: string): DemoPlan {
+  const value = new URLSearchParams(search).get('plan');
+  return value === 'libre' || value === 'alto' || value === 'tope' ? value : 'max';
+}
+
+/** USD equivalentes por 1 % de cada ventana (calibracion de ejemplo) y tokens por USD */
+const DEMO_USD_PER_SESSION_PCT = 0.85;
+const DEMO_USD_PER_WEEK_PCT = 9.4;
+const DEMO_TOKENS_PER_USD = 640_000;
+
+/** proximo domingo a las 17:00 (hora local) despues de nowMs: el reinicio semanal de ejemplo */
+function nextWeeklyReset(nowMs: number): number {
+  const d = new Date(nowMs);
+  d.setHours(17, 0, 0, 0);
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  if (d.getTime() <= nowMs) d.setDate(d.getDate() + 7);
+  return d.getTime();
+}
+
+function demoWindow(
+  startsAt: number | null,
+  resetsAt: number | null,
+  percent: number | null,
+  usdPerPct: number,
+  extra: Partial<PlanWindow> = {},
+): PlanWindow {
+  const usedUsd = percent === null ? 0 : Math.round(percent * usdPerPct * 100) / 100;
+  const rounded = percent === null ? null : Math.round(percent * 10) / 10;
+  const threshold = rounded === null ? 0 : rounded >= 100 ? 100 : rounded >= 90 ? 90 : rounded >= 75 ? 75 : rounded >= 50 ? 50 : 0;
+  return {
+    startsAt: startsAt === null ? null : iso(startsAt),
+    resetsAt: resetsAt === null ? null : iso(resetsAt),
+    percent: rounded,
+    source: percent === null ? null : 'estimado',
+    usedUsd,
+    tokens: Math.round(usedUsd * DEMO_TOKENS_PER_USD),
+    threshold,
+    hitsLimitAt: null,
+    ...extra,
+  };
+}
+
+/** Plan Max de ejemplo: la sesion empezo hace 2 h en punto y sube un poco con los minutos */
+export function createMockPlan(nowMs: number, scenario: DemoPlan = 'max', todayUsd = 0): PlanStatus | undefined {
+  if (scenario === 'tope') return undefined;
+  const hourStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  const minute = (nowMs - hourStart) / 60_000;
+  const sessionStart = hourStart - 2 * HOUR_MS;
+  const sessionReset = sessionStart + 5 * HOUR_MS;
+  const weekReset = nextWeeklyReset(nowMs);
+  const sessionPct = scenario === 'alto' ? 90 + minute / 20 : 40 + minute / 15;
+  const weekPct = scenario === 'alto' ? 61 + minute / 30 : 18;
+  const session =
+    scenario === 'libre'
+      ? demoWindow(null, null, null, DEMO_USD_PER_SESSION_PCT)
+      : demoWindow(sessionStart, sessionReset, sessionPct, DEMO_USD_PER_SESSION_PCT, {
+          // a ~4 puntos por hora el 92 % llega al 100 % en un par de horas, antes del reinicio
+          hitsLimitAt: scenario === 'alto' ? iso(hourStart + 2 * HOUR_MS - 10 * 60_000) : null,
+        });
+  return {
+    mode: 'max',
+    tier: 'Max 5x',
+    session,
+    // la semana sin consumo despues de la ultima lectura: su porcentaje es el oficial
+    weekly: demoWindow(weekReset - 7 * 24 * HOUR_MS, weekReset, weekPct, DEMO_USD_PER_WEEK_PCT, { source: 'oficial' }),
+    weeklyByModel: [{ model: 'Opus', percent: Math.round(weekPct * 1.3), resetsAt: iso(weekReset) }],
+    official: { fetchedAt: iso(hourStart - 25 * 60_000), sessionPercent: scenario === 'libre' ? null : 38, weeklyPercent: scenario === 'alto' ? 61 : 18 },
+    calibrated: true,
+    todayUsd,
+    burnPerHourUsd: scenario === 'libre' ? 0 : 3.4,
+    burnPercentPerHour: scenario === 'libre' ? 0 : 4,
+  };
+}
+
+export function createMockSnapshot(nowMs: number, plan: DemoPlan = 'max'): OfficeSnapshot {
   const hourStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const ago = (min: number) => hourStart - min * 60_000;
 
@@ -500,11 +583,14 @@ export function createMockSnapshot(nowMs: number): OfficeSnapshot {
   ];
 
   const total = sumTokens(rooms.map((r) => r.tokens));
+  const todayUsd = Math.round(rooms.reduce((s, r) => s + (r.costUsd ?? 0), 0) * 100) / 100;
+  const planStatus = createMockPlan(nowMs, plan, todayUsd);
   return {
     generatedAt: iso(nowMs),
     leadRoomId: Math.floor(nowMs / 45_000) % 2 === 0 ? 'demo-sala-a' : 'demo-sala-b',
     rooms,
-    today: { costUsd: Math.round(rooms.reduce((s, r) => s + (r.costUsd ?? 0), 0) * 100) / 100, tokens: total },
+    today: { costUsd: todayUsd, tokens: total },
+    ...(planStatus ? { plan: planStatus } : {}),
     habits: {
       active: 2,
       alerts: rooms.reduce((n, r) => n + (r.alert ? 1 : 0) + r.subagents.filter((a) => a.alert).length, 0),

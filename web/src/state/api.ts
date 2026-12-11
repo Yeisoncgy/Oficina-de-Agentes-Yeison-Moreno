@@ -10,6 +10,8 @@ import type {
   InboxLevel,
   IngestHealth,
   MonthsResponse,
+  PlanMode,
+  PlanResponse,
   PriceRates,
   PricesResponse,
   RankingResponse,
@@ -136,6 +138,39 @@ export function useBudget(month: string, enabled = true) {
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
     enabled,
+  });
+}
+
+const PLAN_KEY = ['history', 'plan'] as const;
+
+/**
+ * Plan Max: ventanas de 5 horas y de la semana, por dia y la calibracion (bajo 'history': lo refresca un precio
+ * nuevo). live = false lo pide una vez (la pestana del presupuesto solo mira si el modo lo fijo el usuario)
+ */
+export function usePlan(enabled = true, live = true) {
+  return useQuery({
+    queryKey: PLAN_KEY,
+    queryFn: ({ signal }) => getJson<PlanResponse>('/api/plan', signal),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 60_000 : false,
+    enabled,
+  });
+}
+
+/**
+ * Modo de medicion: 'max' (ventanas), 'tope' (presupuesto mensual en USD) o null = automatico. La respuesta
+ * se deja en cache al instante (el selector no vuelve atras mientras llega el refetch); el snapshot cambia de
+ * modo con el siguiente envio del servidor.
+ */
+export function useSetPlanMode() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: PlanMode | null) =>
+      sendJson<{ mode: PlanMode; source: 'auto' | 'custom' }>('PUT', '/api/settings/plan', { mode }),
+    onSuccess: (res) => {
+      client.setQueryData<PlanResponse>(PLAN_KEY, (old) => (old ? { ...old, mode: res.mode, modeSource: res.source } : old));
+      void client.invalidateQueries({ queryKey: ['history'] });
+    },
   });
 }
 

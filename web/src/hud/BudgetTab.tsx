@@ -15,9 +15,10 @@ import {
   parseEsNumber,
   shiftMonth,
 } from '@/lib/history';
-import { describeApiError, useBudget, useClearBudgetBaseline, useSetBudgetBaseline } from '@/state/api';
+import { describeApiError, useBudget, useClearBudgetBaseline, usePlan, useSetBudgetBaseline } from '@/state/api';
 import { MonthsTable, PaceNow, ProjectCaps, SpendNotes } from './extras/BudgetExtras';
 import { BudgetAmount, DaysOffCalendar } from './insights/BudgetPlan';
+import { PlanModeSection } from './PlanTab';
 import { IconButton, PanelState, SkeletonBlock, STROKE, TONE_COLOR } from './primitives';
 import './insights.css';
 
@@ -72,11 +73,21 @@ export function BudgetTab() {
           ) : null}
           <Settings data={data} />
           <MonthsTable />
+          <ModeOverride />
           <p className="ui-hint">Valor equivalente API, no es un cobro real.</p>
         </div>
       ) : null}
     </>
   );
+}
+
+/**
+ * Si el usuario fijo el tope mensual a mano (desde la pestana Plan), aqui puede volver al plan Max o a
+ * automatico. En automatico, o con un servidor sin /api/plan, no se muestra nada: la pestana queda igual.
+ */
+function ModeOverride() {
+  const plan = usePlan(true, false);
+  return plan.data?.modeSource === 'custom' ? <PlanModeSection data={plan.data} /> : null;
 }
 
 /** Frase de estado bajo la barra: una linea, con tono solo si hay problema */

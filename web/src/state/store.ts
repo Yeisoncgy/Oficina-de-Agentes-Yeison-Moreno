@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { HabitsResponse, OfficeAgent, OfficeRoom, OfficeSnapshot } from '@shared/contract';
 import { shareEqual } from '@/lib/share';
+import { isDemoMode } from '@/lib/stream';
 
 export type ConnectionState = 'connecting' | 'live' | 'offline';
 /** pestanas del historial; se agrupan en Gasto, Eficiencia y Reglas (HISTORY_GROUPS en HistoryModal) */
@@ -81,6 +82,18 @@ function writeShowSpend(shown: boolean): void {
     window.localStorage.setItem(SPEND_KEY, shown ? '1' : '0');
   } catch {
     // sin almacenamiento local: la preferencia dura hasta recargar
+  }
+}
+
+/**
+ * ?demo=1 se sabe desde el primer render: si esperara al efecto que arranca la demo, las consultas que se
+ * apagan en demo alcanzaban a salir al servidor y la barra mostraba el gasto real.
+ */
+function demoFromUrl(): boolean {
+  try {
+    return typeof window !== 'undefined' && isDemoMode(window.location.search);
+  } catch {
+    return false;
   }
 }
 
@@ -177,7 +190,7 @@ export const useOfficeStore = create<OfficeState>((set) => ({
   hoveredRoomId: null,
   focus: null,
   clockOffsetMs: 0,
-  demo: false,
+  demo: demoFromUrl(),
   historyOpen: false,
   historyTab: 'budget',
   habitsRange: null,
@@ -267,6 +280,14 @@ export const useOfficeStore = create<OfficeState>((set) => ({
     ),
   closeTodo: () => set({ todoOpen: false }),
 }));
+
+/**
+ * Modo plan Max: el snapshot trae plan (y no budget). Lo atado al tope mensual en USD se esconde o cambia por
+ * el equivalente del plan; sin plan todo queda como en modo tope.
+ */
+export function usePlanMode(): boolean {
+  return useOfficeStore((s) => s.snapshot?.plan != null);
+}
 
 /** hay un panel a la derecha (agente o sala) */
 export function drawerOpen(s: Pick<OfficeState, 'selectedAgentId' | 'selectedRoomId'>): boolean {

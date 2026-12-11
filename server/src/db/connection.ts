@@ -401,6 +401,28 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
       CREATE INDEX IF NOT EXISTS tasks_session ON tasks(session_id, ended_at);
     `);
   },
+  // v21: plan Max. Lecturas oficiales de consumo que Claude Code deja en ~/.claude.json (cachedUsageUtilization):
+  // se pisan en cada consulta, asi que se guardan para calibrar el USD por 1 % (state/planWatch.ts). Los
+  // rechazos por limite ahora guardan su ventana (session_events.data.limit): se releen solo los transcripts que
+  // ya tenian alguno (la ingesta es idempotente).
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS plan_readings (
+        id        TEXT PRIMARY KEY,
+        source    TEXT NOT NULL,
+        kind      TEXT NOT NULL,
+        at        INTEGER NOT NULL,
+        percent   REAL NOT NULL,
+        starts_at INTEGER NOT NULL,
+        ends_at   INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plan_readings_at ON plan_readings(source, at);
+      DELETE FROM file_offsets WHERE path_key IN (
+        SELECT a.transcript_key FROM session_events e JOIN agents a ON a.agent_id = e.agent_id
+        WHERE e.kind = 'api_error' AND e.data LIKE '%rate_limit%' AND a.transcript_key IS NOT NULL
+      );
+    `);
+  },
 ];
 
 export function migrate(db: Db): void {

@@ -1,0 +1,339 @@
+/*
+ * Plan Max: segmentos de la barra de arriba (sesion de 5 horas y semana) y la pestana Plan (PlanTab). Mismo
+ * lenguaje que el presupuesto: medidor segmentado budget-mini, cifras en mono, color solo por umbral
+ * (normal, ambar desde 75 %, rojo desde 90 %). Sin animaciones continuas ni backdrop-filter.
+ * Los escalones de recorte de la barra viven en polish.css; la tarjeta de la vista ligera, en lite.css.
+ */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* ================= Barra de arriba ================= */
+  .budget-mini.mx-meter {
+    width: 64px;
+  }
+
+  .budget-mini.is-warn .budget-mini-fill {
+    background: var(--color-state-warning);
+  }
+
+  .mx-pct {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+
+  .mx-seg.is-warn .mx-pct {
+    color: var(--color-state-warning);
+  }
+
+  .mx-seg.is-over .mx-pct {
+    color: var(--color-state-error);
+  }
+
+  .mx-reset,
+  .mx-idle {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+  }
+
+  .mx-idle {
+    color: var(--color-text-secondary);
+  }
+
+  .mx-hit {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-state-warning);
+  }
+
+  .mx-seg.is-over .mx-hit {
+    color: var(--color-state-error);
+  }
+
+  /* desde el 90 %: el segmento se tine de rojo, como el mes pasado de tope */
+  .mx-seg.is-over {
+    background: color-mix(in srgb, var(--color-state-error) 10%, transparent);
+  }
+
+  .mx-seg.is-over:hover {
+    background: color-mix(in srgb, var(--color-state-error) 16%, transparent);
+  }
+
+  .mx-seg.is-over .label {
+    color: color-mix(in srgb, var(--color-state-error) 60%, var(--color-text-muted));
+  }
+
+  /* ================= Pestana Plan ================= */
+  .mx-hero {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  @media (max-width: 720px) {
+    .mx-hero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .mx-block {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px 18px 18px;
+    border-radius: 12px;
+    background: rgb(0 0 0 / 0.22);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+
+  .mx-block.is-over {
+    background:
+      radial-gradient(420px 180px at 0% 0%, rgb(249 120 106 / 0.08), transparent 70%),
+      rgb(0 0 0 / 0.22);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-state-error) 28%, transparent);
+  }
+
+  .mx-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mx-idle-value.ui-stat-value {
+    font-family: var(--font-display);
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    color: var(--color-text-secondary);
+  }
+
+  .mx-track {
+    margin-bottom: 8px;
+  }
+
+  /* marca bajo el medidor: cuanto paso de la ventana (si el uso va por delante, va mas rapido que el tiempo) */
+  .mx-elapsed {
+    position: absolute;
+    top: calc(100% + 3px);
+    width: 0;
+    height: 0;
+    margin-left: -5px;
+    border-right: 5px solid transparent;
+    border-bottom: 6px solid var(--color-text-secondary);
+    border-left: 5px solid transparent;
+  }
+
+  .mx-facts {
+    align-items: flex-start;
+    gap: 12px 28px;
+    margin-top: 4px;
+  }
+
+  .mx-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mx-legend-mark {
+    width: 0;
+    height: 0;
+    border-right: 5px solid transparent;
+    border-bottom: 6px solid var(--color-text-secondary);
+    border-left: 5px solid transparent;
+  }
+
+  .mx-facts .ui-stat-value {
+    font-size: 16px;
+  }
+
+  /* por modelo */
+  .mx-model-row {
+    grid-template-columns: minmax(80px, 160px) 96px 56px minmax(0, 1fr);
+  }
+
+  .mx-model-name {
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .mx-model-pct {
+    font-weight: 700;
+    color: var(--color-text);
+  }
+
+  .mx-model-row.is-warn .mx-model-pct {
+    color: var(--color-state-warning);
+  }
+
+  .mx-model-row.is-over .mx-model-pct {
+    color: var(--color-state-error);
+  }
+
+  /* semana por dia: una columna por dia con USD y % arriba */
+  .mx-days {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 8px;
+  }
+
+  .mx-day {
+    display: grid;
+    grid-template-rows: auto auto 120px auto;
+    justify-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .mx-day-val {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+
+  .mx-day-pct {
+    min-height: 15px;
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .mx-day-col {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    max-width: 56px;
+    height: 100%;
+    margin-top: 4px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.03);
+  }
+
+  .mx-day-col > i {
+    display: block;
+    width: 100%;
+    height: 2px;
+    border-radius: 4px 4px 2px 2px;
+    background: var(--color-scene-dusk);
+    transform-origin: bottom;
+    transition: background-color var(--duration-hover) linear;
+    animation: bar-in 280ms var(--ease-arrive) both;
+  }
+
+  .mx-day.is-hover .mx-day-col > i,
+  .mx-day:hover .mx-day-col > i {
+    background: var(--color-scene-lavender);
+  }
+
+  .mx-day.is-today .mx-day-col > i {
+    box-shadow: inset 0 2px 0 0 var(--color-state-working);
+  }
+
+  .mx-day.is-future .mx-day-col {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  }
+
+  .mx-day.is-future .mx-day-col > i {
+    background: transparent;
+    animation: none;
+  }
+
+  .mx-day-label {
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .mx-day.is-today .mx-day-label {
+    font-weight: 700;
+    color: var(--color-state-working);
+  }
+
+  /* sesiones recientes */
+  .mx-sess-row {
+    grid-template-columns: minmax(0, 1fr) 150px 88px 72px;
+  }
+
+  .mx-sess-row.is-current {
+    background: color-mix(in srgb, var(--color-state-live) 6%, transparent);
+  }
+
+  .mx-sess-when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--color-text);
+  }
+
+  .mx-sess-pct {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mx-sess-pct .budget-mini {
+    width: 72px;
+  }
+
+  .mx-sess-pct.is-warn .num {
+    color: var(--color-state-warning);
+  }
+
+  .mx-sess-pct.is-over .num {
+    color: var(--color-state-error);
+  }
+
+  .mx-more {
+    align-self: flex-start;
+  }
+
+  @media (max-width: 640px) {
+    .mx-sess-row {
+      grid-template-columns: minmax(0, 1fr) 96px 72px;
+    }
+
+    .mx-sess-row > :nth-child(4) {
+      display: none;
+    }
+
+    .mx-sess-pct .budget-mini {
+      display: none;
+    }
+
+    .mx-model-row {
+      grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+    }
+
+    .mx-model-row .budget-mini {
+      display: none;
+    }
+  }
+
+  .mx-note {
+    max-width: 72ch;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+  }
+
+  .mx-note.is-warn {
+    color: var(--color-state-warning);
+  }
+
+  .mx-mode {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

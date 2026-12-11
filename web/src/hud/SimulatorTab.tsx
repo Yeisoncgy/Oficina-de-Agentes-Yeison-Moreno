@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { SimBaselineRow, SimulatorResponse } from '@shared/contract';
 import { formatUsd } from '@/lib/format';
 import { describeApiError, useSimulator } from '@/state/api';
+import { usePlanMode } from '@/state/store';
 import {
   AGENT_ROLE_LABEL,
   FAMILY_LABEL,
@@ -193,6 +194,8 @@ function ScenarioLine({
 }
 
 function Result({ estimate, data }: { estimate: SimEstimate; data: SimulatorResponse }) {
+  // con plan Max no hay saldo del mes: no se dice cuanto queda
+  const plan = usePlanMode();
   const priced = estimate.pricedAgents > 0;
   // sin agentes con precio y sin filas sin historico: el escenario no tiene agentes
   const noAgents = !priced && estimate.missingLines === 0;
@@ -213,7 +216,7 @@ function Result({ estimate, data }: { estimate: SimEstimate; data: SimulatorResp
         </span>
       </div>
       {verdict ? <p className={`sim-verdict is-${verdict.tone}`}>{verdict.text}</p> : null}
-      {data.availableUsd !== null ? (
+      {!plan && data.availableUsd !== null ? (
         <p className="ui-hint">
           {data.availableUsd !== null && data.availableUsd < 0 ? (
             <>

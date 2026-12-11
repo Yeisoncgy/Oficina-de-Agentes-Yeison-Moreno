@@ -2,10 +2,12 @@
 // un cuadro, y con el avanza TODO (animaciones, etiquetas, camara y el render), asi que bajar el ritmo
 // baja de verdad el trabajo del equipo y no solo el dibujo.
 // - mientras se usa (puntero sobre la escena, rueda, arrastre, teclas, camara en vuelo): 60 cuadros/s;
-// - quieta y con la ventana en primer plano: 30;
-// - con la ventana a la vista pero sin foco (se esta trabajando en otra): 20;
+// - quieta y con la ventana en primer plano: 20;
+// - con la ventana a la vista pero sin foco (se esta trabajando en otra): 10;
 // - pestana oculta: nada (el navegador no llama).
-// El ritmo no depende de la pantalla: en una de 144 Hz se dibuja uno de cada dos o de cada cinco refrescos,
+// (Eran 30 y 20: cada cuadro de la escena le cuesta al equipo lo mismo este quieta o no, y abierta todo el dia
+// pesaba un cuarto de nucleo sin que nadie la mirara.)
+// El ritmo no depende de la pantalla: en una de 144 Hz se dibuja uno de cada dos o de cada siete refrescos,
 // siempre con la misma separacion entre cuadros (sin tirones). Si el equipo no llega al ritmo, dibuja todos.
 
 import { useEffect, useRef } from 'react';
@@ -13,7 +15,7 @@ import { advance, useFrame } from '@react-three/fiber';
 import { Matrix4 } from 'three';
 
 /** cuadros por segundo que se buscan en cada estado */
-export const RATE = { active: 60, idle: 30, background: 20 } as const;
+export const RATE = { active: 60, idle: 20, background: 10 } as const;
 export type PaceState = 'activo' | 'reposo' | 'fondo';
 
 /** tras la ultima senal de uso sigue en "activo" este tiempo (ms) */

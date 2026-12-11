@@ -12,7 +12,7 @@ describe('migracion v14', () => {
     put.run('c:\\p\\s1\\subagents\\agent-a.meta.json', 'meta');
     db.pragma('user_version = 13');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(20);
+    expect(db.pragma('user_version', { simple: true })).toBe(21);
     const left = (db.prepare(`SELECT path FROM file_offsets ORDER BY path`).all() as Array<{ path: string }>).map((r) => r.path);
     // la v17 vacia los offsets para recotizar: no queda ninguno
     expect(left).toEqual([]);
@@ -28,7 +28,7 @@ describe('migracion v15', () => {
     db.prepare(`INSERT INTO agents (agent_id, session_id, kind, agent_type, role) VALUES ('s1', 's1', 'lead', 'lead', 'orchestrator')`).run();
     db.pragma('user_version = 14');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(20);
+    expect(db.pragma('user_version', { simple: true })).toBe(21);
     expect(db.prepare(`SELECT agent_id, role, look_type FROM agents ORDER BY agent_id`).all()).toEqual([
       { agent_id: 'a1', role: null, look_type: null },
       { agent_id: 's1', role: 'orchestrator', look_type: null },

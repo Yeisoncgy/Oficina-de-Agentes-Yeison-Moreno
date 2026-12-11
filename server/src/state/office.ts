@@ -7,6 +7,7 @@ import type {
   OfficeAgent,
   OfficeRoom,
   OfficeSnapshot,
+  PlanStatus,
   WorkflowRun,
 } from '@shared/contract';
 import { TODO_KEY } from '@shared/contract';
@@ -208,6 +209,8 @@ export class OfficeBuilder {
   private readonly workflows: WorkflowRuns;
   /** estado vivo del presupuesto (state/budgetWatch.ts); sin el, el snapshot no lo trae */
   private budget: (() => BudgetStatus) | null = null;
+  /** estado vivo del plan Max (state/planWatch.ts); null en modo 'tope' */
+  private plan: (() => PlanStatus | null) | null = null;
 
   constructor(
     private readonly db: Db,
@@ -306,6 +309,11 @@ export class OfficeBuilder {
     this.budget = source;
   }
 
+  /** con plan Max el snapshot trae `plan` y no `budget` (no hay tope mensual en USD) */
+  setPlanSource(source: (() => PlanStatus | null) | null): void {
+    this.plan = source;
+  }
+
   build(): OfficeSnapshot {
     const now = this.now();
     const midnight = startOfLocalDay(now);
@@ -387,6 +395,7 @@ export class OfficeBuilder {
     }
 
     const today = this.sumSince.get(midnight);
+    const plan = this.plan ? this.plan() : null;
     return {
       generatedAt: iso(now),
       leadRoomId,
@@ -394,7 +403,7 @@ export class OfficeBuilder {
       rooms,
       archivedRooms: archived,
       today: { costUsd: today?.cost ?? 0, tokens: toBreakdown(today), unpricedTokens: today?.unpriced ?? 0 },
-      ...(this.budget ? { budget: this.budget() } : {}),
+      ...(plan ? { plan } : this.budget ? { budget: this.budget() } : {}),
       todos: this.roomNotes.notes(TODO_KEY),
       habits: alerts.summary(),
     };
