@@ -519,10 +519,6 @@ const viteBin = path.join(
 );
 const WEB_DIR = path.join(ROOT, 'web');
 let compiled = process.env.COLMENA_DEV !== '1';
-const serverEnv: NodeJS.ProcessEnv = { ...process.env, OFFICE_PORT: String(SERVER_PORT) };
-if (HIDDEN) serverEnv.OFFICE_IDLE_EXIT_MS ??= String(HIDDEN_IDLE_EXIT_MS);
-if (compiled) serverEnv.OFFICE_WEB_DIR = path.join(WEB_DIR, 'dist');
-launch(rows.server, path.join(ROOT, 'server'), ['--import', 'tsx', 'src/index.ts'], serverEnv);
 render();
 
 // La oficina se sirve compilada: React optimizado y un puñado de archivos en vez de cientos de modulos
@@ -532,9 +528,19 @@ render();
 if (compiled && !buildIsFresh()) {
   rows.web.text = 'preparando la oficina (solo la primera vez o tras un cambio)…';
   render();
+  // El puerto queda reservado mientras compila: otro clic en el icono espera en vez de abrir una segunda Colmena
+  const holder = net.createServer((socket) => socket.destroy());
+  await new Promise<void>((resolve) => holder.once('error', () => resolve()).listen(SERVER_PORT, '127.0.0.1', resolve));
   compiled = await runBuild(viteBin);
+  await new Promise<void>((resolve) => holder.close(() => resolve()));
   rows.web.text = 'arrancando…';
 }
+// El servidor arranca con la oficina ya compilada: si no, en un equipo lento se podria apagar solo (sin ninguna
+// ventana abierta) antes de que termine la primera compilacion
+const serverEnv: NodeJS.ProcessEnv = { ...process.env, OFFICE_PORT: String(SERVER_PORT) };
+if (HIDDEN) serverEnv.OFFICE_IDLE_EXIT_MS ??= String(HIDDEN_IDLE_EXIT_MS);
+if (compiled) serverEnv.OFFICE_WEB_DIR = path.join(WEB_DIR, 'dist');
+if (!stopping) launch(rows.server, path.join(ROOT, 'server'), ['--import', 'tsx', 'src/index.ts'], serverEnv);
 if (!compiled && !stopping) {
   webUrl = DEV_URL;
   launch(rows.web, WEB_DIR, [viteBin], { ...process.env, OFFICE_PORT: String(SERVER_PORT) });
