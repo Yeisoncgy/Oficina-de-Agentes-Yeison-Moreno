@@ -1,9 +1,10 @@
-// Lanzador de Colmena. Levanta server y web sin el ruido de `npm run dev`, espera a que respondan y abre el
-// navegador. Los hijos comparten esta consola: cerrar la ventana o Ctrl+C apaga todo, asi que no hace falta
-// matar procesos. Solo en un fallo se cierran por su handle (child.kill).
-// Con --oculto (lo usa launcher/Colmena.js, el del acceso directo) la consola no se ve: el server se apaga
-// solo cuando no queda ninguna pestana abierta, este proceso cierra la web y sale; si algo falla, deja el
-// motivo en ERROR_FILE para que Colmena.js lo muestre en un mensaje.
+// Lanzador de Colmena en Windows y Linux. Levanta un solo programa (el servidor sirve tambien la oficina compilada,
+// con OFFICE_WEB_DIR), espera a que responda y abre la ventana. El servidor comparte esta consola: cerrarla o
+// Ctrl+C apaga todo, asi que no hace falta matar procesos. Solo en un fallo se cierra por su handle (child.kill).
+// Con --oculto (lo usan launcher/Colmena.js y launcher/colmena.sh, los de los accesos con icono) la consola no se
+// ve: el servidor se apaga solo cuando no queda ninguna ventana abierta y este proceso sale con el; si algo falla,
+// deja el motivo en ERROR_FILE para que Colmena.js lo muestre en un mensaje.
+// Variables (opcionales): OFFICE_PORT (4317), COLMENA_VISTA (oficina | ligera), COLMENA_NAVEGADOR, COLMENA_DEV=1
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -15,10 +16,19 @@ import { tsImport } from 'tsx/esm/api';
 import type { HealthResponse } from '../web/src/hud/onboarding/firstRead.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SERVER_PORT = 4317;
-const WEB_PORT = 5317;
-const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
-const HEALTH_URL = `http://127.0.0.1:${SERVER_PORT}/api/health`;
+const SERVER_PORT = Number(process.env.OFFICE_PORT) || 4317;
+const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
+const HEALTH_URL = `${SERVER_URL}/api/health`;
+/** Solo en modo de desarrollo: la oficina sin compilar la sirve vite en su propio puerto */
+const DEV_PORT = 5317;
+const DEV_URL = `http://127.0.0.1:${DEV_PORT}`;
+/**
+ * Donde esta la oficina. Lo normal es que la sirva el mismo servidor (un solo programa, como en el Mac);
+ * cambia a DEV_URL con COLMENA_DEV=1 o si no se pudo compilar.
+ */
+let webUrl = SERVER_URL;
+/** COLMENA_VISTA=ligera abre en la vista ligera, sin la oficina 3D */
+const windowUrl = () => (process.env.COLMENA_VISTA === 'ligera' ? `${webUrl}/?lite=1` : webUrl);
 const START_TIMEOUT_MS = 90_000;
 const POLL_MS = 700;
 const TAIL_LINES = 14;
@@ -355,19 +365,37 @@ function openAppWindow(): boolean {
   } catch {
     return false;
   }
-  const args = ['--class', 'colmena', '--name', 'colmena', '--profile', APP_PROFILE, '--no-remote', WEB_URL];
+  const args = ['--class', 'colmena', '--name', 'colmena', '--profile', APP_PROFILE, '--no-remote', windowUrl()];
   spawn('firefox', args, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
   return true;
 }
 
+/** Windows: ventana propia de Chrome o Edge, sin pestanas ni barra de direcciones. COLMENA_NAVEGADOR=predeterminado la evita */
+function openWindowsAppWindow(): boolean {
+  if (process.env.COLMENA_NAVEGADOR === 'predeterminado') return false;
+  const bases = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA];
+  const programs = [path.join('Google', 'Chrome', 'Application', 'chrome.exe'), path.join('Microsoft', 'Edge', 'Application', 'msedge.exe')];
+  for (const program of programs) {
+    for (const base of bases) {
+      if (!base || !fs.existsSync(path.join(base, program))) continue;
+      spawn(path.join(base, program), [`--app=${windowUrl()}`], { stdio: 'ignore', detached: true })
+        .on('error', () => {})
+        .unref();
+      return true;
+    }
+  }
+  return false;
+}
+
 function openBrowser(): void {
   if (NO_BROWSER) return;
   if (process.platform === 'linux' && openAppWindow()) return;
+  if (process.platform === 'win32' && openWindowsAppWindow()) return;
   // el abridor de cada sistema: explorer en Windows, xdg-open en Linux (el navegador por defecto), open en macOS
   const opener = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-  spawn(opener, [WEB_URL], { stdio: 'ignore', detached: true })
+  spawn(opener, [windowUrl()], { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
 }
@@ -444,29 +472,39 @@ process.on('SIGINT', () => {
 
 printHeader();
 
+/** Hay otra Colmena abierta: deja en webUrl la direccion de su oficina (la de vite si es `npm run dev`) */
+async function alreadyOpen(): Promise<boolean> {
+  if (!(await health(HEALTH_URL))) return false;
+  for (const url of [SERVER_URL, DEV_URL]) {
+    if (!(await responds(url))) continue;
+    webUrl = url;
+    return true;
+  }
+  return false;
+}
+
 // Otra Colmena ya abierta (doble clic repetido o `npm run dev` en otra terminal): solo abre el navegador
-if (await health(`${WEB_URL}/api/health`)) {
+if (await alreadyOpen()) {
   out.write(`\n   ${paint(TEAL, '●')}  Colmena ya estaba abierta. La abro en su ventana.\n\n`);
   openBrowser();
   if (!HIDDEN) await sleep(3_000);
   process.exit(0);
 }
 
-const busy: number[] = [];
-for (const port of [SERVER_PORT, WEB_PORT]) if (!(await isFree(port))) busy.push(port);
-// Dos clics seguidos en el acceso directo: la primera Colmena ya tomo los puertos pero aun no responde
-if (busy.length > 0 && HIDDEN) {
+const busy = !(await isFree(SERVER_PORT));
+// Dos clics seguidos en el acceso directo: la primera Colmena ya tomo el puerto pero aun no responde
+if (busy && HIDDEN) {
   const until = Date.now() + 60_000;
   while (Date.now() < until) {
-    if (await health(`${WEB_URL}/api/health`)) {
+    if (await alreadyOpen()) {
       openBrowser();
       process.exit(0);
     }
     await sleep(1_000);
   }
 }
-if (busy.length > 0) {
-  const what = busy.length > 1 ? `Los puertos ${busy.join(' y ')} están ocupados.` : `El puerto ${busy[0]} está ocupado.`;
+if (busy) {
+  const what = `El puerto ${SERVER_PORT} está ocupado.`;
   const hint = 'Si Colmena sigue abierta en otra terminal, ciérrala con Ctrl+C y vuelve a abrirla.';
   out.write(`\n   ${paint(RED, what)}\n   ${hint}\n\n`);
   if (HIDDEN) writeError([what, hint]);
@@ -479,9 +517,11 @@ const viteBin = path.join(
   'bin',
   'vite.js',
 );
-const serverEnv = HIDDEN
-  ? { ...process.env, OFFICE_IDLE_EXIT_MS: process.env.OFFICE_IDLE_EXIT_MS ?? String(HIDDEN_IDLE_EXIT_MS) }
-  : process.env;
+const WEB_DIR = path.join(ROOT, 'web');
+let compiled = process.env.COLMENA_DEV !== '1';
+const serverEnv: NodeJS.ProcessEnv = { ...process.env, OFFICE_PORT: String(SERVER_PORT) };
+if (HIDDEN) serverEnv.OFFICE_IDLE_EXIT_MS ??= String(HIDDEN_IDLE_EXIT_MS);
+if (compiled) serverEnv.OFFICE_WEB_DIR = path.join(WEB_DIR, 'dist');
 launch(rows.server, path.join(ROOT, 'server'), ['--import', 'tsx', 'src/index.ts'], serverEnv);
 render();
 
@@ -489,15 +529,16 @@ render();
 // sin compilar, asi que carga antes y se mueve mucho mas suelta que en modo de desarrollo. Se compila sola
 // la primera vez y cuando cambia el codigo (unos segundos); si la compilacion falla, abre en modo de
 // desarrollo como antes. COLMENA_DEV=1 fuerza el modo de desarrollo.
-const WEB_DIR = path.join(ROOT, 'web');
-let compiled = process.env.COLMENA_DEV !== '1';
 if (compiled && !buildIsFresh()) {
   rows.web.text = 'preparando la oficina (solo la primera vez o tras un cambio)…';
   render();
   compiled = await runBuild(viteBin);
   rows.web.text = 'arrancando…';
 }
-if (!stopping) launch(rows.web, WEB_DIR, compiled ? [viteBin, 'preview'] : [viteBin]);
+if (!compiled && !stopping) {
+  webUrl = DEV_URL;
+  launch(rows.web, WEB_DIR, [viteBin], { ...process.env, OFFICE_PORT: String(SERVER_PORT) });
+}
 render();
 
 const deadline = Date.now() + START_TIMEOUT_MS;
@@ -515,7 +556,7 @@ while (!stopping && !(serverUp && webUp && historyDone)) {
       historyDone = historyRow(h);
     }
   }
-  if (!webUp && (await responds(WEB_URL))) {
+  if (!webUp && (await responds(webUrl))) {
     webUp = true;
     rows.web.tone = 'ok';
     rows.web.text = 'lista';
@@ -524,7 +565,7 @@ while (!stopping && !(serverUp && webUp && historyDone)) {
   if (serverUp && webUp && footer.length === 0) {
     openBrowser();
     footer = [
-      `   Abierta en ${bold(paint(GOLD, WEB_URL))}`,
+      `   Abierta en ${bold(paint(GOLD, webUrl))}`,
       `   ${dim('Cierra esta ventana para apagar Colmena.')}`,
       '',
     ];

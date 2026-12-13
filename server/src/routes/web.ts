@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 // La oficina compilada (web/dist) servida por este mismo servidor. Con OFFICE_WEB_DIR no hace falta el segundo
-// proceso que la servia (vite preview): un solo programa en memoria y una sola direccion. Lo usa el lanzador del Mac.
+// proceso que la servia (vite preview): un solo programa en memoria y una sola direccion. Lo usan los lanzadores.
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

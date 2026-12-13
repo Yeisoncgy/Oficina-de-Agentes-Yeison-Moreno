@@ -1,0 +1,36 @@
+# Comprueba Colmena en equipos reales de Windows, Linux y Mac: tipos, pruebas y que abra con su lanzador.
+name: Probar
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run probar:arranque
+      - name: Accesos directos de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run instalar:windows
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Colmena.lnk'
+          if (-not (Test-Path $lnk)) { throw 'No se creo el acceso directo' }
+      - name: Motivo del fallo
+        if: failure()
+        shell: bash
+        run: cat server/data/lanzador*.* 2>/dev/null || true

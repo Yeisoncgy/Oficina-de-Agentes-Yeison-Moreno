@@ -28,6 +28,11 @@ if [ "${1:-}" = "--quitar" ]; then
   exit 0
 fi
 
+if [ ! -d "$ROOT/node_modules" ]; then
+  echo "Primera vez: instalando lo que Colmena necesita..."
+  (cd "$ROOT" && npm ci --no-audit --no-fund)
+fi
+
 mkdir -p "$APPS" "$ICONS/256x256/apps" "$ICONS/scalable/apps"
 cp "$ROOT/launcher/colmena-256.png" "$ICONS/256x256/apps/colmena.png"
 cp "$ROOT/web/public/favicon.svg" "$ICONS/scalable/apps/colmena.svg"

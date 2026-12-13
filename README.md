@@ -38,48 +38,44 @@
 
 ## Empezar en 3 pasos
 
-**Necesitas:** Windows, [Node.js 24 LTS](https://nodejs.org) (24.15 o superior), Edge o Chrome, y haber usado
-Claude Code al menos una vez en ese equipo.
+**Necesitas:** Windows, Mac o Linux, [Node.js 24 LTS](https://nodejs.org) (24.15 o superior) y haber usado Claude
+Code al menos una vez en ese equipo.
 
 **1. Descarga el proyecto**
 
-```powershell
+```bash
 git clone https://github.com/Yeisoncgy/Oficina-de-Agentes-Yeison-Moreno.git Colmena
-cd Colmena
 ```
 
-**2. Instala** (una sola vez)
+**2. Instala**, según tu equipo:
 
-```powershell
-npm ci
-```
+| Equipo | Qué hacer | Dónde queda el icono |
+|:---|:---|:---|
+| **Windows** | Doble clic en **`Instalar-Windows.cmd`** | Escritorio y menú Inicio. Para la barra de tareas: clic derecho en el icono abierto, **Anclar**. |
+| **Mac** | En la carpeta: `npm ci` y luego `npm run instalar:mac` | Dock y Spotlight, como **Colmena.app** |
+| **Linux** | En la carpeta: `npm run instalar:linux` | Menú de aplicaciones y, en GNOME, el dock |
 
-**3. Ábrela**: doble clic en **`Colmena.cmd`**.
+**3. Ábrela** con su icono. La primera vez tarda un poco más: instala lo que necesita, compila la oficina y lee tu
+historial de Claude Code. Se apaga sola 3 minutos después de cerrar la ventana.
 
-Se abre sola en el navegador, en http://127.0.0.1:5317. La primera vez tarda un poco más: compila la oficina y
-lee tu historial de Claude Code, mostrando el avance.
+Si mueves la carpeta, repite el paso 2. Para quitar los accesos (tus datos no se tocan), añade `-- --quitar`:
+`npm run instalar:windows -- --quitar`, y lo mismo con `instalar:mac` o `instalar:linux`.
 
-| Forma de abrirla | Para qué |
+| Otras formas de abrirla | Para qué |
 |:---|:---|
-| Doble clic en `Colmena.cmd` | El uso diario. Sin ventana de terminal; se apaga sola 3 minutos después de cerrar la última pestaña. |
-| `npm run colmena` | Lo mismo, con una consola que muestra el estado del servidor, la oficina y el historial. Ciérrala para apagar. |
-| `npm start` | Compila y sirve la versión optimizada desde la terminal. `Ctrl+C` la apaga. |
+| Doble clic en `Colmena.cmd` | Windows, sin crear accesos. |
+| `npm run colmena` | Con una consola que muestra el estado del servidor, la oficina y el historial. Ciérrala para apagar. |
 | `npm run dev` | Solo para programarla: recarga al tocar el código, pero va más lenta. |
+| `npm run probar:arranque` | Comprueba que abre bien en ese equipo, sin tocar tus datos ni abrir ventanas. |
+
+La ventana es propia en el Mac, de Chrome o Edge en Windows y de Firefox en Linux. `COLMENA_NAVEGADOR=predeterminado`
+(en Linux, `xdg-open`) usa tu navegador de siempre, en http://127.0.0.1:4317.
 
 ### En el Mac
 
-Necesitas Node.js 24.15 o superior y Chrome. Una sola vez:
-
-```bash
-npm ci
-npm run instalar:mac
-```
-
-Queda **Colmena.app** en `~/Applications` (ábrela con Spotlight o arrástrala al Dock) y el comando `colmena`.
-Se quita con `npm run instalar:mac -- --quitar`.
-
-- **Un solo programa.** El servidor sirve también la oficina compilada, sin el segundo proceso de Vite: unos
-  190 MB en memoria en vez de 335. Por eso en el Mac la dirección es http://127.0.0.1:4317.
+- **Ventana propia.** Usa el WebKit del sistema, no otra ventana de Chrome: su icono queda en el Dock y otro clic la
+  trae al frente. Se compila al instalar y necesita las herramientas de Apple (`xcode-select --install`); sin ellas
+  abre en una ventana de Chrome.
 - **Abre en la vista ligera**, que es la que conviene dejar abierta todo el día: los mismos datos sin la oficina
   3D. La oficina queda a un clic (botón **Oficina 3D**); para abrir siempre en ella, `COLMENA_VISTA=oficina`.
 - **Se apaga sola** 3 minutos después de cerrar la ventana. El registro está en `~/Library/Logs/Colmena.log`.
@@ -92,24 +88,18 @@ Medido en un MacBook Air M5, con la ventana a la vista y en reposo, en porcentaj
 | Oficina 3D | 49 % | 24 % |
 
 <details>
-<summary><b>Acceso directo en el escritorio, modo demo y otra carpeta de Claude</b></summary>
+<summary><b>Modo demo y otra carpeta de Claude</b></summary>
 
 <br>
 
-**Acceso directo.** Crea uno con este destino (cambia la carpeta por la tuya) y el icono `launcher\colmena.ico`:
-
-```
-wscript.exe "C:\ruta\a\Colmena\launcher\Colmena.js"
-```
-
-**Modo demo.** http://127.0.0.1:5317/?demo=1 muestra la oficina con datos de ejemplo simulados en el
+**Modo demo.** http://127.0.0.1:4317/?demo=1 muestra la oficina con datos de ejemplo simulados en el
 navegador. Sirve para enseñarla sin mostrar tu trabajo.
 
 **Otra carpeta de Claude.** Si Claude Code guarda sus datos en otro lugar, indícalo con `CLAUDE_HOME`:
 
 ```powershell
 $env:CLAUDE_HOME = "C:\ruta\a\tu\carpeta\.claude"
-npm start
+npm run colmena
 ```
 
 **Primer arranque.** Pregunta tu nombre (es el del líder: sale en tu escritorio, el ranking y Hábitos) y
@@ -267,7 +257,7 @@ por segundo reales y buscados, milisegundos que tarda la tarjeta en un cuadro, y
 
 <br>
 
-Se agregan al final de http://127.0.0.1:5317, por ejemplo `/?lite=1` o `/?calidad=media&perf=1`.
+Se agregan al final de http://127.0.0.1:4317, por ejemplo `/?lite=1` o `/?calidad=media&perf=1`.
 
 | Parámetro | Qué hace |
 |:---|:---|
@@ -299,7 +289,7 @@ Se agregan al final de http://127.0.0.1:5317, por ejemplo `/?lite=1` o `/?calida
 flowchart LR
     A["~/.claude<br>lo que Claude Code ya guarda"] -- solo lectura --> B["Servidor local<br>127.0.0.1:4317"]
     B <--> C[("server/data/office.db<br>tu base local")]
-    B -- datos en vivo --> D["Oficina en el navegador<br>127.0.0.1:5317"]
+    B -- datos en vivo --> D["Oficina en su ventana<br>127.0.0.1:4317"]
 ```
 
 El servidor vigila los archivos de sesión de Claude Code, los interpreta (agentes, tareas, tokens, flujos), les
@@ -326,8 +316,8 @@ Ninguna parte del recorrido sale de tu equipo.
 
 | Qué ves | Qué hacer |
 |:---|:---|
-| No abre con doble clic | El motivo queda en `server\data\lanzador-error.txt`. Prueba `npm run colmena` para verlo en consola. |
-| Puerto 4317 o 5317 ocupado | Casi siempre es otra Colmena abierta: ciérrala y vuelve a abrir. |
+| No abre con su icono | El motivo sale en un aviso y queda en `server/data/lanzador-error.txt` (en el Mac, `~/Library/Logs/Colmena.log`). Prueba `npm run colmena` para verlo en consola. |
+| Puerto 4317 ocupado | Casi siempre es otra Colmena abierta: ciérrala y vuelve a abrir. |
 | "Sin conexión" | La oficina no encuentra al servidor: revisa que siga corriendo y usa **Reintentar**. |
 | Pantalla vacía al arrancar | Está leyendo tu historial por primera vez; muestra el avance. |
 | "Todavía no hay salas" | Solo salen las sesiones abiertas y las que tuvieron movimiento hoy. Si falta alguna, revisa `CLAUDE_HOME`. |
@@ -349,5 +339,5 @@ npm run build
 | `server/` | Fastify + SQLite: lectura de `~/.claude`, precios, presupuesto, reglas y la API local. |
 | `web/` | React + Three.js (React Three Fiber): la oficina 3D, los paneles y la vista ligera. |
 | `shared/` | El contrato de datos que comparten servidor y oficina. |
-| `launcher/` | El lanzador de `Colmena.cmd` y de `npm run colmena`. |
+| `launcher/` | Los lanzadores, instaladores e iconos de cada sistema, y la ventana del Mac. |
 | `docs/` | Las imágenes de este documento. |

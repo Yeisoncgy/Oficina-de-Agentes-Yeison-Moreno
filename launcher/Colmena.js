@@ -19,9 +19,10 @@ function run(command) {
   return shell.Run('%ComSpec% /c ' + command, HIDDEN, true);
 }
 
-if (run('where node') !== 0) {
+// Sin Node, o con uno anterior al 24, no arranca
+if (run('node -e "process.exitCode=parseInt(process.versions.node)<24?1:0"') !== 0) {
   notify(
-    'Colmena necesita Node.js 24 LTS.\n\nInstálalo desde el portal de software de la empresa y vuelve a abrir Colmena.',
+    'Colmena necesita Node.js 24 o superior.\n\nInst\u00e1lalo desde https://nodejs.org (versi\u00f3n LTS) y vuelve a abrir Colmena.',
     ICON_ERROR
   );
   WScript.Quit(1);
@@ -34,7 +35,7 @@ if (!fso.FileExists(root + '\\node_modules\\.package-lock.json')) {
     8
   );
   if (run('npm ci') !== 0) {
-    notify('No se pudieron instalar las dependencias. Revisa la sección Instalación del README.', ICON_ERROR);
+    notify('No se pudieron instalar las dependencias. Revisa tu conexi\u00f3n a internet y vuelve a abrir Colmena. Si sigue igual, abre una terminal en esta carpeta y ejecuta npm ci para ver el motivo.', ICON_ERROR);
     WScript.Quit(1);
   }
 }
@@ -42,7 +43,7 @@ if (!fso.FileExists(root + '\\node_modules\\.package-lock.json')) {
 var code = run('node --import tsx launcher\\colmena.mts --oculto');
 if (code !== 0) {
   var errorFile = root + '\\server\\data\\lanzador-error.txt';
-  var reason = 'Colmena se cerró de forma inesperada (código ' + code + ').';
+  var reason = 'Colmena se cerr\u00f3 de forma inesperada (c\u00f3digo ' + code + ').';
   if (fso.FileExists(errorFile)) {
     var file = fso.OpenTextFile(errorFile, 1, false, -1);
     reason = file.ReadAll();

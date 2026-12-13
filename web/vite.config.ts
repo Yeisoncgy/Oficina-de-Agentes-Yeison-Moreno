@@ -4,6 +4,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const SERVER = `http://127.0.0.1:${process.env.OFFICE_PORT ?? 4317}`;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -17,16 +19,16 @@ export default defineConfig({
     port: 5317,
     strictPort: true,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:4317', changeOrigin: false },
+      '/api': { target: SERVER, changeOrigin: false },
     },
   },
-  // la oficina compilada (vite preview): asi la abre el lanzador; mismo puerto y mismo paso a la API
+  // la oficina compilada (vite preview, `npm start`): mismo puerto y mismo paso a la API
   preview: {
     host: '127.0.0.1',
     port: 5317,
     strictPort: true,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:4317', changeOrigin: false },
+      '/api': { target: SERVER, changeOrigin: false },
     },
   },
   test: {

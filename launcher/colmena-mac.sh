@@ -1,8 +1,8 @@
 #!/bin/bash
-# Abre Colmena en el Mac sin terminal (lo usa Colmena.app; la instala launcher/instalar-mac.sh).
+# Abre Colmena en el Mac sin terminal. Lo usan Colmena.app (launcher/mac/Ventana.swift, que lo llama con
+# COLMENA_NAVEGADOR=ninguno y muestra la direccion que imprime) y, si no se pudo compilar esa ventana, Chrome.
 # Un solo programa: el servidor sirve tambien la oficina compilada (OFFICE_WEB_DIR), sin el segundo proceso de
-# vite. Si ya corre, solo abre la ventana; si no, lo levanta. La ventana es una propia de Chrome, sin barras, y
-# abre en la vista ligera (la oficina 3D queda a un clic). El servidor se apaga solo 3 minutos despues de cerrarla.
+# vite. Si ya corre, solo abre la ventana; si no, lo levanta. Abre en la vista ligera (la oficina 3D queda a un clic). El servidor se apaga solo 3 minutos despues de cerrarla.
 # Registro: ~/Library/Logs/Colmena.log. Con una terminal a la vista: npm run colmena
 #
 # Variables (opcionales): OFFICE_PORT (4317), COLMENA_VISTA (ligera | oficina), COLMENA_NAVEGADOR (chrome | predeterminado | ninguno)
@@ -11,12 +11,13 @@ set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PUERTO="${OFFICE_PORT:-4317}"
 URL="http://127.0.0.1:$PUERTO"
+NAVEGADOR="${COLMENA_NAVEGADOR:-chrome}"
 LOG="$HOME/Library/Logs/Colmena.log"
 CANDADO="${TMPDIR:-/tmp}/colmena-arranque.lock"
 
 avisar() {  # avisar "texto": notificacion del sistema (y por la terminal)
   echo "Colmena: $1" >&2
-  osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Colmena"' -e 'end run' "$1" >/dev/null 2>&1
+  [ "$NAVEGADOR" = ninguno ] || osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Colmena"' -e 'end run' "$1" >/dev/null 2>&1
   return 0
 }
 
@@ -37,7 +38,9 @@ cd "$RAIZ" || exit 1
 sano() { curl -fsS --max-time 2 "$URL/api/health" 2>/dev/null | grep -q '"backfill"'; }
 con_oficina() { curl -fsS --max-time 2 "$URL/" 2>/dev/null | grep -qi '<!doctype html'; }
 
-# Candado: dos clics seguidos en el Dock no arrancan dos servidores (mkdir es atomico; uno viejo se descarta)
+# Candado: dos clics seguidos en el Dock no arrancan dos servidores (mkdir es atomico; uno viejo se descarta).
+# La ventana propia necesita la direccion: en vez de salir, espera a que termine el arranque que ya va en marcha.
+if [ "$NAVEGADOR" = ninguno ]; then for _ in $(seq 1 480); do [ -d "$CANDADO" ] || break; sleep 0.5; done; fi
 if ! mkdir "$CANDADO" 2>/dev/null; then
   if [ -n "$(find "$CANDADO" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then rmdir "$CANDADO" 2>/dev/null; mkdir "$CANDADO" 2>/dev/null || exit 0; else exit 0; fi
 fi
@@ -61,7 +64,7 @@ else
   fi
   (
     cd server || exit 1
-    OFFICE_PORT="$PUERTO" OFFICE_WEB_DIR="$RAIZ/web/dist" OFFICE_IDLE_EXIT_MS=180000 \
+    OFFICE_PORT="$PUERTO" OFFICE_WEB_DIR="$RAIZ/web/dist" OFFICE_IDLE_EXIT_MS="${OFFICE_IDLE_EXIT_MS:-180000}" \
       nohup "$NODE" --import tsx src/index.ts >>"$LOG" 2>&1 </dev/null &
   )
   for _ in $(seq 1 120); do sano && break; sleep 0.25; done
@@ -70,9 +73,8 @@ fi
 
 [ "${COLMENA_VISTA:-ligera}" = oficina ] || URL="$URL/?lite=1"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-NAVEGADOR="${COLMENA_NAVEGADOR:-chrome}"
 if [ "$NAVEGADOR" = ninguno ]; then
-  exit 0  # solo el servidor
+  echo "$URL"  # solo el servidor
 elif [ "$NAVEGADOR" = chrome ] && [ -x "$CHROME" ]; then
   "$CHROME" --app="$URL" >/dev/null 2>&1 &
   disown

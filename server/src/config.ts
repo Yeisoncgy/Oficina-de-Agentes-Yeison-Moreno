@@ -43,7 +43,7 @@ export const IDLE_EXIT_MS = (() => {
 
 /**
  * Carpeta de la oficina compilada (web/dist). Con ella el servidor sirve tambien la interfaz y no hace falta
- * el segundo proceso de vite: lo usa el lanzador del Mac (launcher/colmena-mac.sh). Sin la variable, solo la API.
+ * el segundo proceso de vite: lo usan los lanzadores (launcher/). Sin la variable, solo la API.
  */
 export const WEB_DIR = process.env.OFFICE_WEB_DIR ? path.resolve(process.env.OFFICE_WEB_DIR) : null;
 

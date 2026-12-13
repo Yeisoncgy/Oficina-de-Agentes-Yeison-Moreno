@@ -14,22 +14,20 @@ avisar() {
   echo "$1" >&2
 }
 
-# El dock no carga el perfil de la terminal: si node viene de nvm no esta en el PATH. Se busca en orden:
-# el del PATH, el que nvm tenga por defecto y, si no, la version mas nueva instalada con nvm.
-NODE="$(command -v node 2>/dev/null || true)"
+# El dock no carga el perfil de la terminal (nvm no esta en el PATH) y el node del sistema puede ser viejo:
+# se toma el primero que sea 24 o superior entre el del PATH, los instalados a mano y los de nvm.
+NODE=""
+while IFS= read -r candidato; do
+  [ -n "$candidato" ] && [ -x "$candidato" ] || continue
+  if [ "$("$candidato" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 24 ]; then NODE="$candidato"; break; fi
+done <<LISTA
+$(command -v node 2>/dev/null)
+$HOME/.local/node24/bin/node
+/usr/local/bin/node
+$(ls -1d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v*/bin/node 2>/dev/null | sort -rV)
+LISTA
 if [ -z "$NODE" ]; then
-  NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-  if [ -r "$NVM_DIR/alias/default" ]; then
-    for candidato in "$NVM_DIR/versions/node/"v"$(tr -d 'v\n' < "$NVM_DIR/alias/default")"*/bin/node; do
-      [ -x "$candidato" ] && NODE="$candidato"
-    done
-  fi
-  if [ -z "$NODE" ]; then
-    NODE="$(ls -1d "$NVM_DIR"/versions/node/v*/bin/node 2>/dev/null | sort -V | tail -n 1)"
-  fi
-fi
-if [ -z "$NODE" ] || [ ! -x "$NODE" ]; then
-  avisar "No encuentro Node.js. Instala Node 24 o abre Colmena con: npm run colmena"
+  avisar "No encuentro Node.js 24 o superior. Instalalo desde https://nodejs.org y vuelve a abrir Colmena."
   exit 1
 fi
 if [ ! -d "$ROOT/node_modules" ]; then
